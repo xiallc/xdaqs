@@ -1,0 +1,107 @@
+#
+# XDAQS Default Configuration
+#
+
+system:
+  config:
+    trace: false
+    user-config:
+      name: user-config.yaml
+    cfw:
+      path: /active/cfw
+  log:
+    level: info
+    console:
+      file: stdout
+      level: warning
+      datetime: true
+      line-numbers: false
+      append: false
+    mib:
+      on: true
+      update: follow
+      max-entries: 1000
+      max-mibs: 200
+    logs:
+    - console
+    - control
+    control:
+      level: info
+      datetime: true
+      line-numbers: true
+      append: false
+
+acq:
+  ctrl:
+    list_mode:
+      max-events: 131072
+      buffers: 256
+      poll-period: 2000  # usec
+      ifaces:
+        - 10G
+      format: p4g
+      p4g:
+        10G:
+          length: 31        # words
+          word-size: 16     # bits
+          run-type: 0x410
+    adc:
+      max-trace-length: 8192
+      buffers: 50
+      poll-period: 2000  # usec
+    mca:
+      max-bins: 32768
+      buffers: 200
+      poll-period: 2000  # usec
+    stats:
+      buffers: 200
+      poll-period: 1000000  # usec
+      end-delay: 250000 # usec
+  listmode:
+    ifaces:
+      - capture
+      - 10G
+    format: p4g
+    p4g:
+      capture:
+        length: 31        # words
+        word-size: 16     # bits
+        run-type: 0x400
+      10G:
+        length: 31        # words
+        word-size: 16     # bits
+        run-type: 0x410
+  mca:
+    run-type: 0x301
+  net:
+    buffers: 4000
+    protocol:
+      tcp:
+        port: 5760
+        number: 0
+        max_sessions: 10
+    port:
+      command:
+        number: 0
+        type: rx-tx
+        priority: 200
+        stack-size: 32768
+      announce:
+        number: 1
+        type: tx
+        priority: 200
+        stack-size: 32768
+      transfer:
+        number: 2
+        type: rx-tx
+        priority: 201
+        stack-size: 32768
+      adc:
+        number: 8
+        type: tx
+      mca:
+        number: 9
+        type: tx
+      list_mode:
+        number: 10
+        type: tx

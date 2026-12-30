@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log Viewer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            900: '#0c4a6e',
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['JetBrains Mono', 'Fira Code', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+                    }
+                }
+            }
+        }
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
+    <!-- Google Font for Monospace perfection -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .dark ::-webkit-scrollbar-track {
+            background: #090d16;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500 selection:text-slate-900 transition-colors duration-200">
+
+<!-- Header Navigation -->
+<header class="border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-slate-900/90 backdrop-blur sticky top-0 z-30 transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-sky-100 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 rounded-lg text-sky-600 dark:text-sky-400">
+                <i data-lucide="clock" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg leading-none text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    XDAQS Log Viewer
+                    <span class="text-xs font-mono font-normal bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 px-2 py-0.5 rounded-full">v1.2</span>
+                </h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Parse timestamps, calculate time deltas & filter log levels</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <!-- Theme Toggle Button -->
+            <button id="themeToggle" class="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-lg transition-colors mr-1" title="Toggle Light/Dark Mode">
+                <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+                <i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i>
+            </button>
+
+            <!-- Open File Button -->
+            <label class="cursor-pointer bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-2 transition shadow-sm">
+                <i data-lucide="upload" class="w-4 h-4 text-sky-500 dark:text-sky-400"></i>
+                <span>Open File</span>
+                <input type="file" id="fileInput" class="hidden" accept=".log,.txt,.out,.csv,.json">
+            </label>
+
+            <!-- Load Sample Button -->
+            <button id="loadSampleBtn" class="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-2 transition shadow-sm">
+                <i data-lucide="rotate-ccw" class="w-4 h-4 text-amber-500 dark:text-amber-400"></i>
+                <span>Load Sample</span>
+            </button>
+
+            <!-- Paste Modal Toggle -->
+            <button id="openPasteModalBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-2 transition shadow-sm">
+                <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+                <span>Paste Log</span>
+            </button>
+        </div>
+    </div>
+</header>
+
+<!-- Main Container -->
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+    <!-- Stats Overview Row -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="statsContainer">
+        <!-- Total Lines -->
+        <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-sm dark:shadow-lg transition-colors">
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Lines</p>
+                <p id="statTotalLines" class="text-2xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">0</p>
+            </div>
+            <div class="p-3 bg-slate-100 dark:bg-slate-800/80 rounded-lg text-slate-500 dark:text-slate-400">
+                <i data-lucide="hash" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-sm dark:shadow-lg transition-colors">
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Duration</p>
+                <p id="statTotalTime" class="text-2xl font-bold text-sky-600 dark:text-sky-400 font-mono mt-1">0.000 s</p>
+            </div>
+            <div class="p-3 bg-sky-50 dark:bg-sky-950/50 border border-sky-100 dark:border-sky-800/50 rounded-lg text-sky-500 dark:text-sky-400">
+                <i data-lucide="timer" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-sm dark:shadow-lg transition-colors">
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Max Gap (Delay)</p>
+                <p id="statMaxDelta" class="text-2xl font-bold text-rose-600 dark:text-rose-400 font-mono mt-1">+0.000 s</p>
+            </div>
+            <div class="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-100 dark:border-rose-800/50 rounded-lg text-rose-500 dark:text-rose-400">
+                <i data-lucide="zap-off" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl flex items-center justify-between shadow-sm dark:shadow-lg transition-colors">
+            <div>
+                <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Avg Step Delta</p>
+                <p id="statAvgDelta" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-1">+0.000 s</p>
+            </div>
+            <div class="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-800/50 rounded-lg text-emerald-500 dark:text-emerald-400">
+                <i data-lucide="activity" class="w-5 h-5"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls & Filters Bar -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl flex flex-wrap gap-4 items-center justify-between shadow-sm dark:shadow-md transition-colors">
+
+        <!-- Level Filter Toggle Group & Remote Dropdown -->
+        <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <i data-lucide="filter" class="w-3.5 h-3.5"></i> Level:
+            </span>
+            <button data-level="ALL" class="level-btn active px-2.5 py-1 rounded-md text-xs font-mono font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">ALL</button>
+            <button data-level="ERROR" class="level-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold border border-rose-200 dark:border-rose-900/80 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">ERROR</button>
+            <button data-level="WARN" class="level-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold border border-amber-200 dark:border-amber-900/80 bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition">WARN</button>
+            <button data-level="INFO" class="level-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition">INFO</button>
+            <button data-level="DEBUG" class="level-btn px-2.5 py-1 rounded-md text-xs font-mono font-semibold border border-emerald-200 dark:border-emerald-900/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">DEBUG</button>
+
+            <!-- Remote Pair Dropdown Selector -->
+            <div class="flex items-center gap-1.5 ml-2">
+                <span class="text-xs font-medium text-purple-600 dark:text-purple-400 flex items-center gap-1 font-mono">
+                    <i data-lucide="radio" class="w-3.5 h-3.5"></i> Remote:
+                </span>
+                <select id="remoteSelect" class="bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800/80 text-purple-700 dark:text-purple-300 rounded-lg px-2.5 py-1 text-xs font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500 transition cursor-pointer">
+                    <option value="ALL">Remote: All</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Delta Mode Switcher -->
+        <div class="flex items-center bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-1 rounded-lg">
+            <button id="modeStepBtn" class="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition bg-sky-600 text-white shadow">
+                <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
+                <span>Step Delta (+Δt)</span>
+            </button>
+            <button id="modeCumulativeBtn" class="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200">
+                <i data-lucide="play-line" class="w-3.5 h-3.5"></i>
+                <span>From Start (+t)</span>
+            </button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="flex-1 min-w-[200px] max-w-md relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="searchInput" placeholder="Search log lines, IP addresses, keywords..."
+                   class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-sky-500 transition font-mono">
+            <button id="clearSearchBtn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Gap Threshold Selector -->
+        <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-500"></i>
+                Spike &gt;
+            </span>
+            <select id="thresholdSelect" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500 font-mono">
+                <option value="0.05">50 ms</option>
+                <option value="0.10" selected>100 ms</option>
+                <option value="0.50">500 ms</option>
+                <option value="1.00">1.0 s</option>
+                <option value="5.00">5.0 s</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Log Viewer Container (Drag Target) -->
+    <div id="dropZone" class="relative flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col shadow-sm dark:shadow-2xl min-h-[500px] transition-colors">
+        <!-- Drop Overlay -->
+        <div id="dropOverlay" class="hidden absolute inset-0 bg-sky-50/90 dark:bg-sky-950/90 border-2 border-dashed border-sky-400 z-50 flex flex-col items-center justify-center gap-3 backdrop-blur-sm transition-all">
+            <i data-lucide="file-up" class="w-16 h-16 text-sky-500 dark:text-sky-400 animate-bounce"></i>
+            <p class="text-lg font-semibold text-sky-700 dark:text-sky-200">Drop log file here to analyze</p>
+            <p class="text-xs text-sky-600/80 dark:text-sky-400/80">Supports .log, .txt files</p>
+        </div>
+
+        <!-- Log Table Container -->
+        <div class="overflow-x-auto overflow-y-auto flex-1 max-h-[calc(100vh-320px)]">
+            <table class="w-full text-left font-mono text-xs border-collapse">
+                <thead class="bg-slate-50/90 dark:bg-slate-950/90 text-slate-500 dark:text-slate-400 uppercase sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800 backdrop-blur transition-colors">
+                <tr>
+                    <th class="py-2.5 px-3 w-12 text-center select-none">#</th>
+                    <th class="py-2.5 px-3 w-20">Level</th>
+                    <th class="py-2.5 px-3 w-56">Timestamp</th>
+                    <th class="py-2.5 px-3 w-36 text-right">Delta (<span id="deltaHeaderLabel">+Δt</span>)</th>
+                    <th class="py-2.5 px-4">Message</th>
+                </tr>
+                </thead>
+                <tbody id="logTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/40 text-slate-700 dark:text-slate-300">
+                <!-- Dynamic log lines injected here -->
+                </tbody>
+            </table>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden py-16 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
+                <i data-lucide="file-search" class="w-12 h-12 mb-3 stroke-1"></i>
+                <p class="text-sm font-medium">No log lines available or match your current filter.</p>
+            </div>
+        </div>
+
+        <!-- Table Footer Status -->
+        <div class="bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-4 py-2 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between font-mono transition-colors">
+            <div class="flex items-center gap-4">
+                <span id="showingCountText">Showing 0 lines</span>
+                <span class="text-slate-300 dark:text-slate-700">|</span>
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> In-Memory Ready
+                </span>
+            </div>
+            <div class="flex items-center gap-4 text-xs font-mono">
+                <span class="flex items-center gap-1 text-purple-600 dark:text-purple-400"><span class="w-2 h-2 rounded-full bg-purple-500"></span> REMOTE</span>
+                <span class="flex items-center gap-1 text-rose-600 dark:text-rose-400"><span class="w-2 h-2 rounded-full bg-rose-500"></span> ERROR</span>
+                <span class="flex items-center gap-1 text-amber-600 dark:text-amber-400"><span class="w-2 h-2 rounded-full bg-amber-500"></span> WARN</span>
+                <span class="flex items-center gap-1 text-slate-700 dark:text-slate-100"><span class="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-300"></span> INFO</span>
+                <span class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> DEBUG</span>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="w-full border-t border-slate-200 dark:border-slate-800 bg-transparent py-6 mt-4 transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-center">
+        <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+            &copy; 2026 <a href="https://xia.com" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:underline font-medium transition-colors">XIA LLC</a>. October 23, 2026.
+        </p>
+    </div>
+</footer>
+
+<!-- Paste Log Modal -->
+<div id="pasteModal" class="hidden fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-2xl w-full p-5 shadow-2xl flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+            <h3 class="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <i data-lucide="clipboard" class="w-5 h-5 text-sky-500 dark:text-sky-400"></i>
+                Paste Log Content
+            </h3>
+            <button id="closePasteModalBtn" class="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <textarea id="pasteTextarea" rows="10" placeholder="Paste log contents here (ISO timestamp format detected automatically)..."
+                  class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-sky-500 resize-y"></textarea>
+
+        <div class="flex items-center justify-end gap-3 pt-2">
+            <button id="cancelPasteBtn" class="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition">Cancel</button>
+            <button id="applyPasteBtn" class="px-4 py-2 text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white rounded-lg transition shadow">Parse & Display</button>
+        </div>
+    </div>
+</div>
+
+<!-- Application Logic -->
+<script>
+    // Sample Log Data with multiple remote session pairs and embedded JSON payloads
+    const SAMPLE_LOG = `[INFO ] 2026-10-23T15:52:56.438176 controller: open: device-id=0
+[DEBUG] 2026-10-23T15:52:56.460062 acq: connector: announce: {"announce":{"eventid":623,"id":300,"type":"event","version":0},"event":{"sessions":{"conn":{"addr":"0.0","proto":"tcp","remote":"10.10.5.8:24461","status":"ready"},"event":"attach"},"type":"sessions","version":0}}
+[DEBUG] 2026-10-23T15:52:56.460178 acq: connector: announce: {"announce":{"eventid":624,"id":301,"type":"log","version":0},"log":{"counter":99,"datetime":"1988-01-01T00:02:40.752421","entry":"acq control: tcp: connect: 0: ip=10.10.5.8:24461","level":3}}
+[INFO ] 2026-10-23T15:52:56.460210 remote: 0.0 (99) 1988-01-01T00:02:40.752421 acq control: tcp: connect: 0: ip=10.10.5.8:24461
+[DEBUG] 2026-10-23T15:52:56.468471 acq: connector: command: resp: 147 {"mib":{"acq":{"ctrl":{"map":"7.2.0"}}},"response":{"cmd":"mib","eventid":625,"status":"success","tid":1,"timestamp":1792731176460032,"version":0}}
+[INFO ] 2026-10-23T15:52:56.468550 controller: 7.2: set id: 7.2
+[INFO ] 2026-10-23T15:52:56.551743 remote: 7.2 (100) 1988-01-01T00:02:40.863096 acq: run: adc_traces: get
+[INFO ] 2026-10-23T15:52:56.552836 remote: 7.2 (101) 1988-01-01T00:02:40.864220 acq: run: histograms: get
+[INFO ] 2026-10-23T15:52:56.553911 remote: 7.2 (102) 1988-01-01T00:02:40.865312 acq: run: list_mode: get
+[DEBUG] 2026-10-23T15:52:56.777632 acq: connector: command: req: 270 {"request":{"cmd":"run","tid":84,"timestamp":1792731176777604,"version":0},"run":{"channels":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],"command":"set","count":0,"duration":3.0,"list-mode-iface":"10G,port=11111","period":0.0,"task_mode":"duration","task_type":"list_mode"}}
+[INFO ] 2026-10-23T15:52:56.778440 remote: 7.2 (105) 1988-01-01T00:02:41.089815 acq: run: list_mode: mode=duration duration=3.000 period=forever channels=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+[INFO ] 2026-10-23T15:52:56.778939 remote: 7.2 (106) 1988-01-01T00:02:41.090311 controller: 7.2: run:: start_duration: list_mode duration=3.000 period=forever
+[INFO ] 2026-10-23T15:52:56.781255 remote: 7.2 (107) 1988-01-01T00:02:41.092401 controller: 7.2: sync hardware: program-fippi=true program-dacs=true
+[INFO ] 2026-10-23T15:52:58.120400 remote: 1.0 (150) 1988-01-01T00:02:42.100000 websocket session heartbeat
+[INFO ] 2026-10-23T15:53:00.057420 end log`;
+
+    // App State
+    let parsedLogs = [];
+    let activeLevelFilter = 'ALL';
+    let selectedRemotePair = 'ALL'; // 'ALL' or specific pair like '0.0', '7.2'
+    let deltaMode = 'step'; // 'step' or 'cumulative'
+    let highlightThreshold = 0.10; // in seconds
+
+    // Regex patterns
+    const ISO_LOG_REGEX = /^(?:\[(.*?)\]\s*)?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+(.*)$/;
+    const REMOTE_SESSION_REGEX = /\bremote:\s*(\d+\.\d+)\b/i;
+
+    // Prioritized key list for sorting JSON object fields
+    const PRIORITY_KEYS = ['request', 'response', 'announce', 'event', 'mib', 'cmd', 'status', 'tid', 'timestamp'];
+
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // DOM Elements
+    const logTableBody = document.getElementById('logTableBody');
+    const emptyState = document.getElementById('emptyState');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const modeStepBtn = document.getElementById('modeStepBtn');
+    const modeCumulativeBtn = document.getElementById('modeCumulativeBtn');
+    const deltaHeaderLabel = document.getElementById('deltaHeaderLabel');
+    const thresholdSelect = document.getElementById('thresholdSelect');
+    const fileInput = document.getElementById('fileInput');
+    const loadSampleBtn = document.getElementById('loadSampleBtn');
+    const showingCountText = document.getElementById('showingCountText');
+    const remoteSelect = document.getElementById('remoteSelect');
+
+    // Modals & Drag/Drop
+    const pasteModal = document.getElementById('pasteModal');
+    const openPasteModalBtn = document.getElementById('openPasteModalBtn');
+    const closePasteModalBtn = document.getElementById('closePasteModalBtn');
+    const cancelPasteBtn = document.getElementById('cancelPasteBtn');
+    const applyPasteBtn = document.getElementById('applyPasteBtn');
+    const pasteTextarea = document.getElementById('pasteTextarea');
+    const dropZone = document.getElementById('dropZone');
+    const dropOverlay = document.getElementById('dropOverlay');
+
+    // Stats Elements
+    const statTotalLines = document.getElementById('statTotalLines');
+    const statTotalTime = document.getElementById('statTotalTime');
+    const statMaxDelta = document.getElementById('statMaxDelta');
+    const statAvgDelta = document.getElementById('statAvgDelta');
+
+    // Theme Toggle Logic
+    const themeToggle = document.getElementById('themeToggle');
+    themeToggle.addEventListener('click', () => {
+        const htmlClass = document.documentElement.classList;
+        if (htmlClass.contains('dark')) {
+            htmlClass.remove('dark');
+            localStorage.theme = 'light';
+        } else {
+            htmlClass.add('dark');
+            localStorage.theme = 'dark';
+        }
+    });
+
+    // Helper to safely extract JSON embedded anywhere within a string
+    function extractJson(text) {
+        const trimmed = text.trim();
+        if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+            try {
+                return { parsed: JSON.parse(trimmed), prefix: '', suffix: '' };
+            } catch (e) {}
+        }
+
+        const firstObjIndex = text.indexOf('{');
+        const lastObjIndex = text.lastIndexOf('}');
+        if (firstObjIndex !== -1 && lastObjIndex > firstObjIndex) {
+            const candidate = text.substring(firstObjIndex, lastObjIndex + 1);
+            try {
+                return {
+                    parsed: JSON.parse(candidate),
+                    prefix: text.substring(0, firstObjIndex),
+                    suffix: text.substring(lastObjIndex + 1)
+                };
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    // Parse Raw Text into Structured Log Entries
+    function parseLogText(text) {
+        const lines = text.split('\n');
+        const entries = [];
+        let prevTimestamp = null;
+        let firstTimestamp = null;
+        let lineNum = 1;
+        const discoveredRemotePairs = new Set();
+
+        for (let rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) continue;
+
+            const match = trimmed.match(ISO_LOG_REGEX);
+            let normLevel = 'INFO';
+            let timestampStr = '--';
+            let timeMs = null;
+            let message = trimmed;
+
+            if (match) {
+                const rawLvl = match[1] ? match[1].trim().toUpperCase() : 'INFO';
+                if (rawLvl.includes('ERR')) normLevel = 'ERROR';
+                else if (rawLvl.includes('WARN')) normLevel = 'WARN';
+                else if (rawLvl.includes('DEBUG')) normLevel = 'DEBUG';
+
+                timestampStr = match[2];
+                const timeStr = match[2].replace(' ', 'T');
+                message = match[3];
+
+                const parsedDate = new Date(timeStr);
+                timeMs = !isNaN(parsedDate) ? parsedDate.getTime() : null;
+            }
+
+            // Detect remote session pair (e.g., remote: 0.0 or remote: 7.2)
+            const remoteMatch = message.match(REMOTE_SESSION_REGEX);
+            let remotePair = null;
+            if (remoteMatch) {
+                remotePair = remoteMatch[1];
+                discoveredRemotePairs.add(remotePair);
+            }
+
+            let stepDeltaSec = 0;
+            let cumulativeDeltaSec = 0;
+
+            if (timeMs !== null) {
+                if (firstTimestamp === null) {
+                    firstTimestamp = timeMs;
+                } else {
+                    cumulativeDeltaSec = (timeMs - firstTimestamp) / 1000;
+                }
+
+                if (prevTimestamp !== null) {
+                    stepDeltaSec = (timeMs - prevTimestamp) / 1000;
+                }
+                prevTimestamp = timeMs;
+            }
+
+            const jsonInfo = extractJson(message);
+
+            entries.push({
+                id: lineNum++,
+                level: normLevel,
+                timestampStr: timestampStr,
+                timestampMs: timeMs,
+                stepDelta: stepDeltaSec,
+                cumulativeDelta: cumulativeDeltaSec,
+                message: message,
+                remotePair: remotePair,
+                jsonData: jsonInfo ? jsonInfo.parsed : null,
+                jsonPrefix: jsonInfo ? jsonInfo.prefix : '',
+                jsonSuffix: jsonInfo ? jsonInfo.suffix : '',
+                raw: trimmed
+            });
+        }
+
+        updateRemoteDropdown(Array.from(discoveredRemotePairs).sort());
+        return entries;
+    }
+
+    // Populate the Remote Pair Dropdown Select options dynamically
+    function updateRemoteDropdown(pairs) {
+        remoteSelect.innerHTML = '<option value="ALL">Remote: All</option>';
+        pairs.forEach(pair => {
+            const opt = document.createElement('option');
+            opt.value = pair;
+            opt.textContent = `Remote: ${pair}`;
+            remoteSelect.appendChild(opt);
+        });
+        selectedRemotePair = 'ALL';
+        remoteSelect.value = 'ALL';
+    }
+
+    // Escape HTML string
+    function escapeHtml(str) {
+        if (!str && str !== 0) return '';
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+    // Sort object keys so priority keys appear at the top
+    function getSortedKeys(data) {
+        const keys = Object.keys(data);
+        return keys.sort((a, b) => {
+            const idxA = PRIORITY_KEYS.indexOf(a.toLowerCase());
+            const idxB = PRIORITY_KEYS.indexOf(b.toLowerCase());
+
+            if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+            if (idxA !== -1) return -1;
+            if (idxB !== -1) return 1;
+
+            return a.localeCompare(b);
+        });
+    }
+
+    // Generate Collapsible Tree View for JSON
+    // Key Requirement: Property key name MUST be placed at the TOP inside <summary>
+    function buildJsonViewHtml(data, keyName = null, isLast = true) {
+        const keyPrefixHtml = keyName !== null ? `<span class="text-purple-600 dark:text-purple-400 font-medium mr-1">"${escapeHtml(keyName)}":</span>` : '';
+        const commaHtml = !isLast ? `<span class="text-slate-400 dark:text-slate-500">,</span>` : '';
+
+        if (data === null) return `<div>${keyPrefixHtml}<span class="text-rose-500 font-bold">null</span>${commaHtml}</div>`;
+        if (typeof data === 'boolean') return `<div>${keyPrefixHtml}<span class="text-amber-500 font-bold">${data}</span>${commaHtml}</div>`;
+        if (typeof data === 'number') return `<div>${keyPrefixHtml}<span class="text-sky-500 dark:text-sky-400 font-mono">${data}</span>${commaHtml}</div>`;
+        if (typeof data === 'string') return `<div>${keyPrefixHtml}<span class="text-emerald-600 dark:text-emerald-400">"${escapeHtml(data)}"</span>${commaHtml}</div>`;
+
+        const isArray = Array.isArray(data);
+        const keys = isArray ? Object.keys(data) : getSortedKeys(data);
+
+        if (keys.length === 0) {
+            const emptyBrackets = isArray ? '[]' : '{}';
+            return `<div>${keyPrefixHtml}<span class="font-bold text-slate-700 dark:text-slate-300">${emptyBrackets}</span>${commaHtml}</div>`;
+        }
+
+        const openBracket = isArray ? '[' : '{';
+        const closeBracket = isArray ? ']' : '}';
+
+        let html = `<div>`;
+        html += `<details class="inline-block group/json cursor-pointer select-none">`;
+        html += `<summary class="list-none inline-flex items-center gap-1 font-mono text-xs hover:bg-slate-200/60 dark:hover:bg-slate-800/80 px-1 py-0.5 rounded transition">`;
+        html += `<span class="text-slate-400 dark:text-slate-500 group-open/json:rotate-90 transition-transform duration-150 inline-block text-[10px]">▶</span>`;
+        if (keyPrefixHtml) {
+            html += keyPrefixHtml;
+        }
+        html += `<span class="font-bold text-slate-700 dark:text-slate-300">${openBracket}</span>`;
+        html += `<span class="text-slate-400 text-[10px] font-normal group-open/json:hidden">${keys.length} ${isArray ? 'items' : 'keys'}</span>`;
+        html += `<span class="font-bold text-slate-700 dark:text-slate-300 group-open/json:hidden">${closeBracket}</span>`;
+        html += `</summary>`;
+
+        html += `<div class="pl-4 my-0.5 border-l-2 border-slate-200 dark:border-slate-800 space-y-0.5 font-mono text-xs">`;
+        keys.forEach((key, idx) => {
+            const isLastChild = idx === keys.length - 1;
+            html += buildJsonViewHtml(data[key], isArray ? null : key, isLastChild);
+        });
+        html += `</div>`;
+
+        html += `<div class="font-bold text-slate-700 dark:text-slate-300 font-mono text-xs pl-1">${closeBracket}${commaHtml}</div>`;
+        html += `</details>`;
+        html += `</div>`;
+
+        return html;
+    }
+
+    // Render Table View
+    function render() {
+        const query = searchInput.value.toLowerCase();
+        logTableBody.innerHTML = '';
+
+        const filtered = parsedLogs.filter(item => {
+            // Level Filter
+            if (activeLevelFilter !== 'ALL' && item.level !== activeLevelFilter) {
+                return false;
+            }
+            // Remote Pair Filter
+            if (selectedRemotePair !== 'ALL') {
+                if (item.remotePair !== selectedRemotePair) {
+                    return false;
+                }
+            }
+            // Text Search Query
+            if (query) {
+                return item.raw.toLowerCase().includes(query) ||
+                    item.level.toLowerCase().includes(query) ||
+                    item.message.toLowerCase().includes(query);
+            }
+            return true;
+        });
+
+        if (filtered.length === 0) {
+            emptyState.classList.remove('hidden');
+        } else {
+            emptyState.classList.add('hidden');
+        }
+
+        showingCountText.textContent = `Showing ${filtered.length} of ${parsedLogs.length} lines`;
+
+        filtered.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group';
+
+            let levelBadgeClass = '';
+            let textStyleClass = '';
+
+            if (item.level === 'ERROR') {
+                levelBadgeClass = 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/80';
+                textStyleClass = 'text-rose-600 dark:text-rose-400 font-medium';
+            } else if (item.level === 'WARN') {
+                levelBadgeClass = 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/80';
+                textStyleClass = 'text-amber-600 dark:text-amber-300 font-medium';
+            } else if (item.level === 'DEBUG') {
+                levelBadgeClass = 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/80';
+                textStyleClass = 'text-emerald-600 dark:text-emerald-400';
+            } else {
+                levelBadgeClass = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700';
+                textStyleClass = 'text-slate-800 dark:text-slate-100';
+            }
+
+            const deltaVal = deltaMode === 'step' ? item.stepDelta : item.cumulativeDelta;
+            let deltaDisplay = item.timestampMs !== null ? `+${deltaVal.toFixed(6)}s` : '--';
+            let deltaClass = 'text-slate-500 dark:text-slate-400';
+
+            if (deltaMode === 'step' && item.timestampMs !== null) {
+                if (item.stepDelta >= 1.0) {
+                    deltaClass = 'text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-800/60';
+                } else if (item.stepDelta >= highlightThreshold) {
+                    deltaClass = 'text-amber-600 dark:text-amber-400 font-semibold bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800/60';
+                } else if (item.stepDelta > 0) {
+                    deltaClass = 'text-sky-600 dark:text-sky-400/90';
+                }
+            } else if (deltaMode === 'cumulative' && item.timestampMs !== null) {
+                deltaClass = 'text-sky-600 dark:text-sky-400 font-medium';
+            }
+
+            let messageHtml = '';
+            if (item.jsonData) {
+                const prefixHtml = item.jsonPrefix ? `<span class="mr-1">${escapeHtml(item.jsonPrefix)}</span>` : '';
+                const suffixHtml = item.jsonSuffix ? `<span class="ml-1">${escapeHtml(item.jsonSuffix)}</span>` : '';
+                messageHtml = `${prefixHtml}${buildJsonViewHtml(item.jsonData, null, true)}${suffixHtml}`;
+            } else {
+                messageHtml = escapeHtml(item.message);
+            }
+
+            const remoteTagHtml = item.remotePair ? `<span class="inline-block px-1.5 py-0.2 mr-2 text-[10px] font-bold rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">REMOTE: ${item.remotePair}</span>` : '';
+
+            tr.innerHTML = `
+                    <td class="py-2 px-3 text-center text-slate-400 dark:text-slate-600 select-none group-hover:text-slate-500 dark:group-hover:text-slate-400">${item.id}</td>
+                    <td class="py-2 px-3">
+                        <span class="inline-block px-2 py-0.5 text-[10px] font-bold tracking-wide rounded border ${levelBadgeClass}">
+                            ${escapeHtml(item.level)}
+                        </span>
+                    </td>
+                    <td class="py-2 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.timestampStr)}</td>
+                    <td class="py-2 px-3 text-right whitespace-nowrap font-semibold">
+                        <span class="${deltaClass}">${deltaDisplay}</span>
+                    </td>
+                    <td class="py-2 px-4 ${textStyleClass} break-all leading-relaxed">${remoteTagHtml}${messageHtml}</td>
+                `;
+
+            logTableBody.appendChild(tr);
+        });
+
+        updateStats();
+    }
+
+    // Calculate Stats
+    function updateStats() {
+        statTotalLines.textContent = parsedLogs.length;
+
+        const validEntries = parsedLogs.filter(e => e.timestampMs !== null);
+        if (validEntries.length > 0) {
+            const totalTime = validEntries[validEntries.length - 1].cumulativeDelta;
+            statTotalTime.textContent = `${totalTime.toFixed(3)} s`;
+
+            const maxStep = Math.max(...validEntries.map(e => e.stepDelta));
+            statMaxDelta.textContent = `+${maxStep.toFixed(3)} s`;
+
+            const totalStepSum = validEntries.reduce((acc, curr) => acc + curr.stepDelta, 0);
+            const avgStep = validEntries.length > 1 ? totalStepSum / (validEntries.length - 1) : 0;
+            statAvgDelta.textContent = `+${avgStep.toFixed(3)} s`;
+        } else {
+            statTotalTime.textContent = '0.000 s';
+            statMaxDelta.textContent = '+0.000 s';
+            statAvgDelta.textContent = '+0.000 s';
+        }
+    }
+
+    // Sample Data Loader
+    function loadSample() {
+        parsedLogs = parseLogText(SAMPLE_LOG);
+        render();
+    }
+
+    // Level Filter Button Handlers
+    document.querySelectorAll('.level-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.level-btn').forEach(b => {
+                b.classList.remove('ring-2', 'ring-sky-500', 'bg-slate-200', 'dark:bg-slate-700');
+            });
+            btn.classList.add('ring-2', 'ring-sky-500');
+
+            activeLevelFilter = btn.getAttribute('data-level');
+            render();
+        });
+    });
+
+    // Remote Dropdown Listener
+    remoteSelect.addEventListener('change', (e) => {
+        selectedRemotePair = e.target.value;
+        render();
+    });
+
+    // Mode Switching
+    modeStepBtn.addEventListener('click', () => {
+        deltaMode = 'step';
+        deltaHeaderLabel.textContent = '+Δt';
+        modeStepBtn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition bg-sky-600 text-white shadow';
+        modeCumulativeBtn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200';
+        render();
+    });
+
+    modeCumulativeBtn.addEventListener('click', () => {
+        deltaMode = 'cumulative';
+        deltaHeaderLabel.textContent = '+t start';
+        modeCumulativeBtn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition bg-sky-600 text-white shadow';
+        modeStepBtn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200';
+        render();
+    });
+
+    // Search Input
+    searchInput.addEventListener('input', () => {
+        if (searchInput.value.length > 0) {
+            clearSearchBtn.classList.remove('hidden');
+        } else {
+            clearSearchBtn.classList.add('hidden');
+        }
+        render();
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        render();
+    });
+
+    thresholdSelect.addEventListener('change', (e) => {
+        highlightThreshold = parseFloat(e.target.value);
+        render();
+    });
+
+    // File Input
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            parsedLogs = parseLogText(event.target.result);
+            render();
+        };
+        reader.readAsText(file);
+    });
+
+    loadSampleBtn.addEventListener('click', loadSample);
+
+    // Paste Modal Logic
+    openPasteModalBtn.addEventListener('click', () => {
+        pasteModal.classList.remove('hidden');
+        pasteTextarea.focus();
+    });
+
+    function closePasteModal() {
+        pasteModal.classList.add('hidden');
+        pasteTextarea.value = '';
+    }
+
+    closePasteModalBtn.addEventListener('click', closePasteModal);
+    cancelPasteBtn.addEventListener('click', closePasteModal);
+
+    applyPasteBtn.addEventListener('click', () => {
+        const content = pasteTextarea.value;
+        if (content.trim()) {
+            parsedLogs = parseLogText(content);
+            render();
+        }
+        closePasteModal();
+    });
+
+    // Drag & Drop Handling
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropOverlay.classList.remove('hidden');
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropOverlay.classList.add('hidden');
+        }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                parsedLogs = parseLogText(event.target.result);
+                render();
+            };
+            reader.readAsText(files[0]);
+        }
+    });
+
+    // Initial State: Completely Empty on Load
+    parsedLogs = [];
+    render();
+</script>
+</body>
+</html>

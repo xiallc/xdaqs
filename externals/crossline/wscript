@@ -1,0 +1,31 @@
+#
+# External Crossline Support
+#
+
+sources = {
+    'any': ['crossline.c'],
+    'host': [],
+    'rtems': [],
+}
+
+
+def init(ctx):
+    pass
+
+
+def options(opt):
+    pass
+
+
+def configure(conf):
+    pass
+
+
+def build(bld):
+    # Make the list a copy and not a reference to the dict
+    srcs = [] + sources['any']
+    if not bld.env.BUILD_HOST:
+        srcs += sources['rtems']
+    else:
+        srcs += sources['host']
+    bld.objects(target='crossline', features='c cxx', source=srcs)

@@ -1,0 +1,86 @@
+#
+# Fixtures
+#
+
+fixture:
+  db:
+    id:
+      defaults:
+        limits: &lmits-defaults
+          max_adc_trace_length: 8192
+          large_histogram_length: 32768
+          small_histogram_length: 16384
+          max_large_num_baselines: 3640
+          max_small_num_baselines: 1927
+      0:
+        label: DB01
+        channels: 4
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 75
+        adc_clk_div: 2
+        limits: *lmits-defaults
+      1:
+        label: DB01
+        channels: 4
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 125
+        adc_clk_div: 2
+        limits: *lmits-defaults
+      2:
+        label: DB02
+        channels: 8
+        adcs: 4
+        adc_bits: 12
+        adc_msps: 250
+        adc_clk_div: 2
+        limits: *lmits-defaults
+      4:
+        label: DB04
+        channels: 8
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 250
+        adc_clk_div: 2
+        limits: *lmits-defaults
+      5:
+        label: DB05
+        channels: 8
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 125
+        adc_clk_div: 1
+        limits: *lmits-defaults
+      6:
+        label: DB06
+        channels: 4
+        adcs: 4
+        adc_bits: 16
+        adc_msps: 250
+        adc_clk_div: 2
+        limits: *lmits-defaults
+      7:
+        label: DB06
+        channels: 4
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 500
+        adc_clk_div: 5
+        limits: *lmits-defaults
+      8:
+        label: DB08
+        channels: 4
+        adcs: 4
+        adc_bits: 14
+        adc_msps: 500
+        adc_clk_div: 5
+        limits: *lmits-defaults
+      10:
+        label: DB10
+        channels: 4
+        adcs: 4
+        adc_bits: 12
+        adc_msps: 500
+        adc_clk_div: 4
+        limits: *lmits-defaults

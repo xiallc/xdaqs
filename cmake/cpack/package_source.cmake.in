@@ -1,0 +1,41 @@
+set(STAGING_DIR "@CMAKE_BINARY_DIR@/src_staging")
+set(SHARED_ROOT "@XDAQS_SHARED_ROOT@")
+
+file(REMOVE_RECURSE "${STAGING_DIR}")
+
+file(COPY "@PROJECT_SOURCE_DIR@/" DESTINATION "${STAGING_DIR}"
+     PATTERN ".git" EXCLUDE
+     PATTERN ".idea" EXCLUDE
+     PATTERN "build" EXCLUDE
+     PATTERN "*build-*" EXCLUDE
+     PATTERN ".venv" EXCLUDE
+     PATTERN "venv" EXCLUDE
+     PATTERN "wscript" EXCLUDE
+     PATTERN "logs" EXCLUDE
+     PATTERN "*.egg-info" EXCLUDE
+     PATTERN "__pycache__" EXCLUDE
+     )
+
+if (NOT "${SHARED_ROOT}" STREQUAL "@PROJECT_SOURCE_DIR@")
+    file(COPY "${SHARED_ROOT}/externals/crossline" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/externals/cs" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/externals/rtems" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/externals/nolhmann" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/externals/semver" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/externals/doctest" DESTINATION "${STAGING_DIR}/externals")
+    file(COPY "${SHARED_ROOT}/tests/unit/sdk" DESTINATION "${STAGING_DIR}/tests/unit"
+         PATTERN "wscript" EXCLUDE)
+
+    set(EXACT_FILES "@PIXIE_SHARED_SOURCES@;@PIXIE_SHARED_HEADERS@")
+    foreach (src_file IN LISTS EXACT_FILES)
+        file(RELATIVE_PATH rel_path "${SHARED_ROOT}" "${src_file}")
+        get_filename_component(rel_dir "${rel_path}" DIRECTORY)
+        file(COPY "${src_file}" DESTINATION "${STAGING_DIR}/${rel_dir}")
+    endforeach ()
+endif ()
+
+file(ARCHIVE_CREATE
+     OUTPUT "@CMAKE_BINARY_DIR@/@ZIP_NAME@"
+     PATHS "${STAGING_DIR}"
+     FORMAT zip
+     )

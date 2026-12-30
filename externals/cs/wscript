@@ -1,0 +1,49 @@
+#
+# Externals CS Support
+#
+
+import buildcontrol
+
+sources = {
+    'any': [
+        'compress.cpp', 'config.cpp', 'error.cpp', 'net-connect.cpp',
+        'net-ip.cpp', 'pty.cpp', 'tcp.cpp', 'timer.cpp', 'web-sessions.cpp',
+        'web-shell.cpp', 'web.cpp'
+    ],
+    'rtems': ['cache.cpp']
+}
+
+
+def init(ctx):
+    buildcontrol.register_bsp_configure(bsp_configure)
+
+
+def options(opt):
+    pass
+
+
+def configure(conf):
+    pass
+
+
+def bsp_configure(conf, arch_bsp):
+    conf.check(header_name='sys/event.h',
+               features='c',
+               define_name='HAVE_KQUEUE',
+               msg='Checking for sys/event.h (kqueue)',
+               mandatory=False)
+    conf.check(header_name='poll.h',
+               features='c',
+               define_name='HAVE_POLL',
+               mandatory=False)
+
+
+def build(bld):
+    srcs = [] + sources['any']
+    if not bld.env.BUILD_HOST:
+        srcs += sources['rtems']
+    bld.objects(target='cs',
+                features='c cxx',
+                source=srcs,
+                cflags=bld.env.WFLAGS,
+                cxxflags=bld.env.WFLAGS)

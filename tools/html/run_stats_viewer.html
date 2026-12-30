@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>XDAQS Statistics Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {extend: {fontFamily: {mono: ['JetBrains Mono', 'monospace']}}}
+        }
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+          rel="stylesheet">
+    <style>
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .dark ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+
+        .over {
+            border-color: #0ea5e9 !important;
+            background-color: rgba(14, 165, 233, 0.1) !important;
+        }
+
+        /* PDF styles reset for internal PDF builder */
+        .pdf-hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans min-h-screen flex flex-col transition-colors duration-200">
+
+<header class="border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-slate-900/90 backdrop-blur sticky top-0 z-30 transition-colors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-emerald-100 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg text-emerald-600 dark:text-emerald-400">
+                <i data-lucide="activity" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg leading-none text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    XDAQS Stats Viewer
+                    <span class="text-xs font-mono font-normal bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 px-2 py-0.5 rounded-full">v1.0</span>
+                </h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Parse, visualize, and report run statistics</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-3 text-sm">
+            <button id="themeToggle"
+                    class="p-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors mr-1">
+                <svg id="themeIconDark" class="w-5 h-5 hidden dark:block" fill="none"
+                     stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 5.657l-.707-.707m12.728 0l-.707.707M6.343 18.343l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                </svg>
+                <svg id="themeIconLight" class="w-5 h-5 block dark:hidden" fill="none"
+                     stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                </svg>
+            </button>
+            <label class="cursor-pointer bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg font-medium flex items-center gap-2 transition shadow-sm text-slate-700 dark:text-slate-200">
+                <i data-lucide="upload" class="w-4 h-4 text-sky-500"></i><span>Load file</span>
+                <input id="file" type="file" accept=".json,.jsonl,.txt" class="hidden">
+            </label>
+            <div class="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1.5">
+                <span class="text-slate-500 dark:text-slate-400 text-xs hidden sm:inline">Snapshot</span>
+                <select id="snap"
+                        class="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none font-mono text-xs cursor-pointer"></select>
+            </div>
+            <button id="pdf" disabled
+                    class="bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-1.5 rounded-lg font-medium flex items-center gap-2 transition shadow-sm">
+                <i data-lucide="file-down" class="w-4 h-4"></i><span>PDF</span>
+            </button>
+        </div>
+    </div>
+</header>
+
+<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+    <div id="drop"
+         class="border-2 border-dashed border-slate-300 dark:border-slate-800 rounded-xl p-6 text-center text-slate-500 transition-all cursor-pointer bg-white dark:bg-slate-900 hover:border-sky-500 shadow-sm">
+        <i data-lucide="file-json"
+           class="w-8 h-8 mx-auto mb-2 text-slate-400 dark:text-slate-600"></i>
+        Drag &amp; drop a JSON / JSONL statistics file here
+    </div>
+
+    <div id="report" class="flex flex-col gap-6">
+        <div class="flex flex-col">
+            <h1 class="text-xl font-bold flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+                <i data-lucide="layout-dashboard" class="w-5 h-5 text-sky-500"></i> List-Mode
+                Statistics Report
+            </h1>
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-3" id="meta"></div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 kpis" id="kpis"></div>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm dark:shadow-lg transition-colors">
+            <h2 class="text-sm font-bold uppercase tracking-wider mb-3 flex items-center gap-2"><i
+                    data-lucide="lightbulb" class="w-4 h-4 text-amber-500"></i> Key findings</h2>
+            <ul class="ins list-disc list-inside space-y-2 text-sm font-mono leading-relaxed"
+                id="ins"></ul>
+        </div>
+
+        <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider mb-4 border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center justify-between">
+                <span class="flex items-center gap-2"><i data-lucide="bar-chart-2"
+                                                         class="w-4 h-4 text-sky-500"></i> Per-channel charts</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400 normal-case bg-slate-100 dark:bg-slate-900 px-2 py-1 rounded"
+                      id="selLbl"></span>
+            </h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Input vs output count rate (cps)</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c1"></canvas>
+                    </div>
+                </div>
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Dead time (%)</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c2"></canvas>
+                    </div>
+                </div>
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Input vs output events</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c3"></canvas>
+                    </div>
+                </div>
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Pile-up: fraction of events passing (%)</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c4"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider mb-4 border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center gap-2">
+                <i data-lucide="line-chart" class="w-4 h-4 text-emerald-500"></i> Evolution across
+                snapshots
+            </h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Mean ICR / OCR per channel (cps)</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c5"></canvas>
+                    </div>
+                </div>
+                <div class="card bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg">
+                    <h3 class="text-xs font-semibold mb-3 text-slate-600 dark:text-slate-400 uppercase">
+                        Controller events &amp; mean dead time</h3>
+                    <div class="cb relative h-60">
+                        <canvas id="c6"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm dark:shadow-lg overflow-hidden flex flex-col mb-10 transition-colors">
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 flex justify-between items-center shrink-0">
+                <h2 class="text-sm font-bold flex items-center gap-2"><i data-lucide="table"
+                                                                         class="w-4 h-4 text-sky-500"></i>
+                    Channel table</h2>
+                <span class="text-xs text-red-600 dark:text-red-400 font-mono normal-case">(red = more than 2.5σ from channel mean)</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table id="tbl" class="w-full text-right font-mono text-xs border-collapse"></table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="w-full border-t border-slate-200 dark:border-slate-800 bg-transparent py-6 mt-4 transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-center">
+        <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+            &copy; 2026 <a href="https://xia.com" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:underline font-medium transition-colors">XIA LLC</a>. October 22, 2026.
+        </p>
+    </div>
+</footer>
+
+<script>
+    lucide.createIcons();
+
+    const $ = id => document.getElementById(id);
+    let snaps = [], info = {}, charts = {}, srcName = '';
+    const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1), sd = a => {
+        const m = mean(a);
+        return Math.sqrt(mean(a.map(x => (x - m) ** 2)))
+    };
+    const f = (x, d = 2) => Number.isFinite(x) ? x.toLocaleString('en-US', {
+        maximumFractionDigits: d,
+        minimumFractionDigits: d
+    }) : '--';
+    const f0 = x => f(x, 0);
+
+    function parse(t) {
+        t = t.trim();
+        try {
+            const j = JSON.parse(t);
+            return Array.isArray(j) ? j : [j]
+        } catch (e) {
+            return t.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l))
+        }
+    }
+
+    function load(objs, name) {
+        let idle = 0, dup = 0, bad = 0;
+        const seen = new Set();
+        snaps = [];
+        objs.forEach(o => {
+            if (!o || !Array.isArray(o.channels)) {
+                bad++;
+                return
+            }
+            if (!o.channels.some(c => c.in_events > 0 || c.live_time > 0)) {
+                idle++;
+                return
+            }
+            const k = (o.controller && o.controller.run_time) + '|' + o.channels.map(c => c.in_events + ':' + c.out_events + ':' + c.live_time).join(',');
+            if (seen.has(k)) {
+                dup++;
+                return
+            }
+            seen.add(k);
+            snaps.push(o)
+        });
+        snaps.sort((a, b) => ((a.controller || {}).run_time || 0) - ((b.controller || {}).run_time || 0));
+        info = {raw: objs.length, idle, dup, bad};
+        if (name) srcName = name;
+        const s = $('snap');
+        s.innerHTML = snaps.map((o, i) => `<option value="${i}">#${i + 1} | t = ${f((o.controller || {}).run_time, 3)} s</option>`).join('');
+        s.value = Math.max(snaps.length - 1, 0);
+        render()
+    }
+
+    // Light/Dark Theme logic for charts
+    function getChartColors() {
+        const isDark = document.documentElement.classList.contains('dark');
+        return {
+            grid: isDark ? '#334155' : '#e2e8f0',
+            text: isDark ? '#94a3b8' : '#64748b'
+        };
+    }
+
+    function updateChartTheme() {
+        const c = getChartColors();
+        Chart.defaults.color = c.text;
+        Chart.defaults.borderColor = c.grid;
+        Object.values(charts).forEach(chart => {
+            if (chart.options.scales) {
+                Object.keys(chart.options.scales).forEach(key => {
+                    if (chart.options.scales[key].grid) chart.options.scales[key].grid.color = c.grid;
+                    if (chart.options.scales[key].ticks) chart.options.scales[key].ticks.color = c.text;
+                });
+            }
+            if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                chart.options.plugins.legend.labels.color = c.text;
+            }
+            chart.update();
+        });
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+        localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        updateChartTheme();
+    });
+
+    function mk(id, cfg) {
+        if (charts[id]) charts[id].destroy();
+        const colors = getChartColors();
+        cfg.options = Object.assign({
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            color: colors.text,
+            plugins: {legend: {labels: {boxWidth: 12, color: colors.text}}},
+            scales: {}
+        }, cfg.options || {});
+
+        // Ensure scales have dynamic colors applied initially
+        if (cfg.options.scales) {
+            Object.keys(cfg.options.scales).forEach(key => {
+                cfg.options.scales[key].grid = cfg.options.scales[key].grid || {};
+                cfg.options.scales[key].grid.color = colors.grid;
+                cfg.options.scales[key].ticks = cfg.options.scales[key].ticks || {};
+                cfg.options.scales[key].ticks.color = colors.text;
+            });
+        }
+
+        charts[id] = new Chart($(id), cfg)
+    }
+
+    const col = ['#0ea5e9', '#f59e0b', '#10b981', '#8b5cf6'];
+
+    function render() {
+        if (!snaps.length) {
+            Object.values(charts).forEach(c => c.destroy());
+            charts = {};
+            ['kpis', 'ins', 'tbl'].forEach(i => $(i).innerHTML = '');
+            $('selLbl').textContent = '';
+            $('pdf').disabled = true;
+            $('meta').innerHTML = info.raw ? 'No active snapshots found in the file (' + info.raw + ' records read, ' + info.idle + ' idle/all-zero, ' + (info.bad || 0) + ' malformed).' : 'No data loaded. Use "Load file" or drag and drop a JSON / JSONL statistics file.';
+            return
+        }
+        $('pdf').disabled = false;
+        const S = snaps[+$('snap').value], C = S.channels, K = S.controller || {};
+        const L = C.map((c, i) => 'Ch ' + (c.channel != null ? c.channel : i));
+        const lab = new Set(L).size === L.length ? L : C.map((_, i) => 'Ch ' + i);
+        const g = k => C.map(c => c[k]);
+        const icr = g('icr'), ocr = g('ocr'), dt = g('dead_time'), ine = g('in_events'),
+            oute = g('out_events'),
+            pp = C.map(c => c.in_events ? 100 * c.pass_pileup / c.in_events : NaN),
+            lt = g('live_time');
+        const t0 = snaps[0].controller.run_time, t1 = snaps[snaps.length - 1].controller.run_time;
+
+        $('meta').innerHTML = `Source: <span class="text-sky-600 dark:text-sky-400 font-bold">${srcName}</span> &bull; ${info.raw} records read &bull; ${snaps.length} unique active snapshot(s) &bull; displayed snapshot #${+$('snap').value + 1} (run time ${f(K.run_time, 3)} s) &bull; ${C.length} channels &bull; generated ${new Date().toLocaleString()}`;
+        $('selLbl').textContent = 'snapshot #' + (+$('snap').value + 1) + ', t = ' + f(K.run_time, 3) + ' s';
+        const sumIn = ine.reduce((a, b) => a + b, 0), sumOut = oute.reduce((a, b) => a + b, 0);
+
+        $('kpis').innerHTML = [['Channels', C.length], ['Run time (s)', f(K.run_time, 3)], ['Mean ICR (cps)', f0(mean(icr))], ['Mean OCR (cps)', f0(mean(ocr))], ['Mean dead time', f(mean(dt), 3) + ' %'], ['Controller in-events', f0(K.in_events)], ['Controller out-events', f0(K.out_events)], ['Σ channel in-events', f0(sumIn)]].map(x => `<div class="kpi bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm dark:shadow-lg transition-colors"><span class="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">${x[0]}</span><b class="text-xl font-bold font-mono text-slate-800 dark:text-slate-200">${x[1]}</b></div>`).join('');
+
+        // insights
+        const I = [];
+        const z = (a, m, s) => a.map(x => s ? Math.abs(x - m) / s : 0);
+        I.push(`${info.raw} records read: ${snaps.length} unique active snapshot(s) spanning ${f(t0, 3)} – ${f(t1, 3)} s; ${info.idle} idle/all-zero and ${info.dup} duplicate record(s) discarded${info.bad ? `, ${info.bad} malformed` : ''}.`);
+        I.push(`Average input rate is <span class="text-sky-600 dark:text-sky-400 font-bold">${f0(mean(icr))}</span> cps and output rate <span class="text-amber-600 dark:text-amber-400 font-bold">${f0(mean(ocr))}</span> cps, i.e. ${f(100 * (1 - mean(ocr) / mean(icr)), 2)} % of incoming rate is lost (reported dead time ${f(mean(dt), 3)} %, range ${f(Math.min(...dt), 3)} – ${f(Math.max(...dt), 3)} %).`);
+        const mi = mean(icr), si = sd(icr),
+            out = z(icr, mi, si).map((v, i) => v > 2.5 ? lab[i] : null).filter(Boolean);
+        I.push(`Channel uniformity: ICR spread is ${f(100 * si / mi, 3)} % (CV) across channels; ${out.length ? '<span class="text-red-600 dark:text-red-400 font-bold">outlier channel(s): ' + out.join(', ') + '</span>' : 'no channel deviates more than 2.5σ'}.`);
+        I.push(`Pile-up: on average ${f(mean(pp.filter(Number.isFinite)), 2)} % of input events pass the pile-up inspector (${f(100 - mean(pp.filter(Number.isFinite)), 2)} % rejected). Output/input event ratio is ${f(100 * sumOut / sumIn, 2)} %.`);
+        const dif = K.in_events - sumIn;
+        I.push(`Controller in-events (${f0(K.in_events)}) vs sum of channel in-events (${f0(sumIn)}): difference ${f0(dif)} (${f(100 * dif / sumIn, 2)} %). Controller out-events: ${f0(K.out_events)}.`);
+        const oor = g('oor').reduce((a, b) => a + b, 0);
+        I.push(oor ? `Out-of-range events detected: ${f0(oor)}.` : 'No out-of-range (OOR) events recorded.');
+        if (snaps.length > 1) {
+            const r = snaps.map(s => mean(s.channels.map(c => c.icr)));
+            I.push(`Mean ICR across snapshots: ${r.map(x => f0(x)).join(' → ')} cps (${f(100 * (Math.max(...r) - Math.min(...r)) / mean(r), 2)} % peak-to-peak) — ${Math.max(...r) / Math.min(...r) < 1.02 ? 'stable rate' : 'rate changing'}.`)
+        }
+        $('ins').innerHTML = I.map(x => `<li class="text-slate-700 dark:text-slate-300">${x}</li>`).join('');
+
+        // charts
+        mk('c1', {
+            type: 'bar',
+            data: {
+                labels: lab,
+                datasets: [{label: 'ICR', data: icr, backgroundColor: col[0]}, {
+                    label: 'OCR',
+                    data: ocr,
+                    backgroundColor: col[1]
+                }]
+            },
+            options: {scales: {y: {beginAtZero: true}}}
+        });
+        mk('c2', {
+            type: 'bar',
+            data: {
+                labels: lab,
+                datasets: [{label: 'Dead time %', data: dt, backgroundColor: col[3]}]
+            },
+            options: {scales: {y: {beginAtZero: true}}}
+        });
+        mk('c3', {
+            type: 'bar',
+            data: {
+                labels: lab,
+                datasets: [{
+                    label: 'In events',
+                    data: ine,
+                    backgroundColor: col[0]
+                }, {label: 'Out events', data: oute, backgroundColor: col[2]}]
+            },
+            options: {scales: {y: {beginAtZero: true}}}
+        });
+        mk('c4', {
+            type: 'line',
+            data: {
+                labels: lab,
+                datasets: [{
+                    label: 'Pass pile-up %',
+                    data: pp,
+                    borderColor: col[2],
+                    backgroundColor: 'transparent',
+                    tension: .2
+                }]
+            }
+        });
+        const T = snaps.map(s => f(s.controller.run_time, 2) + ' s');
+        mk('c5', {
+            type: 'line',
+            data: {
+                labels: T,
+                datasets: [{
+                    label: 'Mean ICR',
+                    data: snaps.map(s => mean(s.channels.map(c => c.icr))),
+                    borderColor: col[0],
+                    backgroundColor: 'transparent'
+                }, {
+                    label: 'Mean OCR',
+                    data: snaps.map(s => mean(s.channels.map(c => c.ocr))),
+                    borderColor: col[1],
+                    backgroundColor: 'transparent'
+                }]
+            },
+            options: {scales: {y: {beginAtZero: false}}}
+        });
+        mk('c6', {
+            type: 'bar',
+            data: {
+                labels: T,
+                datasets: [{
+                    type: 'bar',
+                    label: 'Controller in-events',
+                    data: snaps.map(s => s.controller.in_events),
+                    backgroundColor: col[0],
+                    yAxisID: 'y'
+                }, {
+                    type: 'bar',
+                    label: 'Controller out-events',
+                    data: snaps.map(s => s.controller.out_events),
+                    backgroundColor: col[2],
+                    yAxisID: 'y'
+                }, {
+                    type: 'line',
+                    label: 'Mean dead time %',
+                    data: snaps.map(s => mean(s.channels.map(c => c.dead_time))),
+                    borderColor: col[3],
+                    backgroundColor: 'transparent',
+                    yAxisID: 'y1'
+                }]
+            },
+            options: {
+                scales: {
+                    y: {beginAtZero: true, position: 'left'},
+                    y1: {position: 'right', grid: {drawOnChartArea: false}}
+                }
+            }
+        });
+
+        // table
+        const cols = [['Channel', null], ['ICR (cps)', icr, 0], ['OCR (cps)', ocr, 0], ['Dead %', dt, 3], ['In ev.', ine, 0], ['Out ev.', oute, 0], ['Out/In %', C.map(c => c.in_events ? 100 * c.out_events / c.in_events : NaN), 2], ['Pass pile-up %', pp, 2], ['Live time (s)', lt, 4], ['FTDT (s)', g('ftdt'), 5], ['OOR', g('oor'), 0]];
+        const zs = cols.map(c => {
+            if (!c[1]) return null;
+            const a = c[1].filter(Number.isFinite), m = mean(a), s = sd(a);
+            return {m, s}
+        });
+
+        let h = `<thead class="bg-slate-100 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800"><tr>` + cols.map(c => `<th class="py-3 px-4 first:text-left">${c[0]}</th>`).join('') + '</tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800/40 text-slate-700 dark:text-slate-400">';
+        C.forEach((c, i) => {
+            h += `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"><td class="py-2.5 px-4 text-left font-medium">${lab[i]}</td>` + cols.slice(1).map((c2, j) => {
+                const v = c2[1][i], q = zs[j + 1];
+                const o = q.s > 0 && Math.abs(v - q.m) / q.s > 2.5 ? ' class="out py-2.5 px-4 text-red-600 dark:text-red-400 font-bold bg-red-50 dark:bg-red-900/20"' : ' class="py-2.5 px-4"';
+                return `<td${o}>${f(v, c2[2])}</td>`
+            }).join('') + '</tr>'
+        });
+        [['Mean', x => mean(x)], ['Std dev', x => sd(x)], ['Min', x => Math.min(...x)], ['Max', x => Math.max(...x)]].forEach(r => {
+            h += `<tr class="sum bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-200 font-bold border-t border-slate-200 dark:border-slate-700"><td class="py-2.5 px-4 text-left">${r[0]}</td>` + cols.slice(1).map(c2 => `<td class="py-2.5 px-4 text-sky-600 dark:text-sky-400">${f(r[1](c2[1].filter(Number.isFinite)), c2[2] + (r[0] == 'Std dev' ? 1 : 0))}</td>`).join('') + '</tr>'
+        });
+        h += '</tbody>';
+        $('tbl').innerHTML = h
+    }
+
+    $('snap').onchange = render;
+
+    function readFile(file) {
+        const r = new FileReader();
+        r.onload = () => {
+            try {
+                load(parse(r.result), file.name)
+            } catch (e) {
+                alert('Could not parse file: ' + e.message)
+            }
+        };
+        r.readAsText(file)
+    }
+
+    $('file').onchange = e => e.target.files[0] && readFile(e.target.files[0]);
+    const d = $('drop');
+    ['dragenter', 'dragover'].forEach(n => d.addEventListener(n, e => {
+        e.preventDefault();
+        d.classList.add('over')
+    }));
+    ['dragleave', 'drop'].forEach(n => d.addEventListener(n, e => {
+        e.preventDefault();
+        d.classList.remove('over')
+    }));
+    d.addEventListener('drop', e => e.dataTransfer.files[0] && readFile(e.dataTransfer.files[0]));
+
+    function makePDF() {
+        const doc = new window.jspdf.jsPDF({unit: 'mm', format: 'a4'}), W = 210, H = 297, M = 12,
+            CW = W - 2 * M;
+        let y = M;
+        const cl = s => String(s).replace(/<[^>]*>?/gm, '').replace(/&bull;/g, '-').replace(/ /g, 'Sum ').replace(/ /g, 'sigma').replace(/ /g, '->').replace(/[^\x20-\xFF\u2013\u2014]/g, '').replace(/\s+/g, ' ').trim();
+        const need = h => {
+            if (y + h > H - M) {
+                doc.addPage();
+                y = M
+            }
+        };
+        const R = $('report');
+        doc.setFont('helvetica', 'bold').setFontSize(18).setTextColor(28, 36, 48);
+        doc.text('XDAQS List-Mode Statistics Report', M, y + 6);
+        y += 11;
+        doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(92, 107, 124);
+        const ml = doc.splitTextToSize(cl($('meta').innerHTML), CW);
+        doc.text(ml, M, y);
+        y += ml.length * 3.6 + 3;
+        const ks = [...R.querySelectorAll('.kpi')], kw = (CW - 9) / 4;
+        ks.forEach((k, i) => {
+            const col = i % 4, row = Math.floor(i / 4), x = M + col * (kw + 3), yy = y + row * 18;
+            doc.setDrawColor(221, 227, 234).setFillColor(250, 251, 253).roundedRect(x, yy, kw, 15, 1.5, 1.5, 'FD');
+            doc.setFontSize(6.5).setFont('helvetica', 'normal').setTextColor(92, 107, 124);
+            doc.text(cl(k.querySelector('span').textContent).toUpperCase(), x + 3, yy + 5);
+            doc.setFontSize(11).setFont('helvetica', 'bold').setTextColor(28, 36, 48);
+            doc.text(cl(k.querySelector('b').textContent), x + 3, yy + 11.5)
+        });
+        y += Math.ceil(ks.length / 4) * 18 + 3;
+        const H2 = (txt, e = 0) => {
+            need(14 + e);
+            doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(28, 36, 48);
+            doc.text(cl(txt), M, y + 4);
+            doc.setDrawColor(227, 232, 238).line(M, y + 6, W - M, y + 6);
+            y += 10
+        };
+        H2('Key findings');
+        doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(28, 36, 48);
+        R.querySelectorAll('#ins li').forEach(li => {
+            const ls = doc.splitTextToSize(cl(li.innerHTML), CW - 5);
+            need(ls.length * 4 + 2);
+            doc.text(' ', M + 1, y + 3);
+            doc.text(ls, M + 5, y + 3);
+            y += ls.length * 4 + 1.5
+        });
+        y += 2;
+        R.querySelectorAll('.grid').forEach(gr => {
+            H2(gr.previousElementSibling.textContent, 60);
+            const cards = [...gr.querySelectorAll('.card')], cw = (CW - 6) / 2;
+            for (let i = 0; i < cards.length; i += 2) {
+                const pair = cards.slice(i, i + 2).map(c => ({
+                    t: c.querySelector('h3').textContent,
+                    cv: c.querySelector('canvas')
+                }));
+                const hh = Math.max(...pair.map(q => cw * q.cv.height / q.cv.width)) + 8;
+                need(hh);
+                pair.forEach((q, j) => {
+                    const x = M + j * (cw + 6);
+                    doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(28, 36, 48);
+                    doc.text(cl(q.t), x, y + 3);
+                    doc.addImage(q.cv.toDataURL('image/png'), 'PNG', x, y + 5, cw, cw * q.cv.height / q.cv.width)
+                });
+                y += hh + 2
+            }
+        });
+        H2(R.querySelector('#tbl').parentElement.previousElementSibling.textContent, 30);
+        doc.autoTable({
+            html: '#tbl',
+            startY: y,
+            margin: {left: M, right: M},
+            theme: 'plain',
+            useCss: false,
+            styles: {
+                fontSize: 7,
+                cellPadding: 1.3,
+                halign: 'right',
+                textColor: [28, 36, 48],
+                lineColor: [237, 240, 244],
+                lineWidth: {bottom: .2}
+            },
+            headStyles: {fillColor: [241, 244, 248], fontStyle: 'bold'},
+            columnStyles: {0: {halign: 'left'}},
+            didParseCell: d => {
+                const r = d.cell.raw;
+                if (!r || !r.parentElement) return;
+                if (r.parentElement.classList.contains('sum')) {
+                    d.cell.styles.fontStyle = 'bold';
+                    d.cell.styles.fillColor = [247, 249, 252]
+                }
+                if (r.classList && r.classList.contains('out')) {
+                    d.cell.styles.fillColor = [253, 232, 230];
+                    d.cell.styles.textColor = [168, 40, 27];
+                    d.cell.styles.fontStyle = 'bold'
+                }
+            }
+        });
+        const n = doc.getNumberOfPages();
+        for (let i = 1; i <= n; i++) {
+            doc.setPage(i);
+            doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(130, 140, 150);
+            doc.text('XDAQS Statistics Report - page ' + i + ' of ' + n, W / 2, H - 6, {align: 'center'})
+        }
+        doc.save('xdaqs_report.pdf')
+    }
+
+    $('pdf').onclick = () => {
+        try {
+            makePDF()
+        } catch (e) {
+            console.error(e);
+            alert('PDF generation failed: ' + e.message)
+        }
+    };
+    load([]);
+</script>
+</body>
+</html>

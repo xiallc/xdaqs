@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 XIA LLC, All rights reserved. */
+
+#include <xdaqs/system.hpp>
+
+namespace xdaqs {
+namespace system {
+
+static const char* default_config_str = R"yaml(
+@FIXTURES_YAML_CONTENT@
+@SYSTEM_YAML_CONTENT@
+)yaml";
+
+const char* get_default_config() {
+    return default_config_str;
+}
+} // system
+} // xdaqs

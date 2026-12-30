@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XIA Waveform Viewer v2.0</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#ecfeff',
+                            500: '#06b6d4',
+                            600: '#0891b2',
+                            700: '#0e7490',
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['JetBrains Mono', 'Fira Code', 'Menlo', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        };
+        // Initialize Theme from localStorage or default dark
+        if (localStorage.theme === 'light') {
+            document.documentElement.classList.remove('dark');
+        } else {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    <!-- Chart.js & Plugins -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .dark ::-webkit-scrollbar-track {
+            background: #090d16;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        .drag-active {
+            border-color: #06b6d4 !important;
+            background-color: rgba(6, 182, 212, 0.08) !important;
+        }
+        canvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans min-h-screen flex flex-col transition-colors duration-200 selection:bg-cyan-500/20 selection:text-cyan-400">
+
+<!-- Top Navigation Bar -->
+<header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm transition-colors duration-200">
+    <div class="max-w-[1700px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+
+        <!-- App Brand & Title with v2.0 Badge -->
+        <div class="flex items-center space-x-3 shrink-0">
+            <div class="p-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-600 dark:text-cyan-400">
+                <i data-lucide="activity" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                    XIA Waveform Viewer
+                    <span class="text-[10px] font-mono font-bold uppercase bg-cyan-100 dark:bg-cyan-950/80 text-cyan-700 dark:text-cyan-400 border border-cyan-300 dark:border-cyan-800 px-2 py-0.5 rounded shadow-sm">
+                            v2.0
+                        </span>
+                </h1>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono hidden md:block">
+                    7-Word 32-bit Header [N, Run ID, Ch, Count, MSPS, Bits, CPS (0&rarr;1)] &bull; 16-bit ADC Trace Stream
+                </p>
+            </div>
+        </div>
+
+        <!-- Global Action Toolbar -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Theme Toggle Button -->
+            <button id="themeToggleBtn" onclick="toggleTheme()" class="p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Toggle Light/Dark Theme">
+                <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+            </button>
+
+            <!-- Endianness Toggle -->
+            <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-mono">
+                <span class="text-slate-500 dark:text-slate-400 px-1.5 text-[11px] hidden sm:inline">Endian:</span>
+                <button id="endianLittleBtn" onclick="setEndianness(true)" class="px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all">LE</button>
+                <button id="endianBigBtn" onclick="setEndianness(false)" class="px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">BE</button>
+            </div>
+
+            <!-- 16-bit Signed / Unsigned Toggle -->
+            <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-mono">
+                <span class="text-slate-500 dark:text-slate-400 px-1.5 text-[11px] hidden sm:inline">Sample:</span>
+                <button id="sampleSignedBtn" onclick="setSampleEncoding(true)" class="px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">Signed</button>
+                <button id="sampleUnsignedBtn" onclick="setSampleEncoding(false)" class="px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all">Unsigned</button>
+            </div>
+
+            <div class="h-5 w-px bg-slate-200 dark:bg-slate-800 mx-1 hidden sm:block"></div>
+
+            <!-- Open File Button (Always Available) -->
+            <button onclick="triggerFileInput()"
+                    class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white dark:text-slate-950 font-bold px-3.5 py-1.5 rounded-lg text-xs transition-all shadow-sm flex items-center gap-1.5"
+                    title="Open local binary waveform file">
+                <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                <span>Open File</span>
+            </button>
+        </div>
+    </div>
+</header>
+
+<!-- Main Workspace -->
+<main class="flex-grow p-4 md:p-6 max-w-[1700px] mx-auto w-full flex flex-col space-y-4">
+
+    <!-- Notification Banner -->
+    <div id="statusNotification" class="hidden rounded-xl p-4 text-xs sm:text-sm border transition-all flex items-start gap-3 shadow-md" role="alert">
+        <i data-lucide="alert-triangle" id="notifIcon" class="w-5 h-5 shrink-0 mt-0.5"></i>
+        <div class="flex-grow">
+            <span id="notifTitle" class="font-bold block">Notice</span>
+            <span id="notifDetails" class="font-mono text-xs opacity-90"></span>
+        </div>
+        <button onclick="dismissNotification()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+    </div>
+
+    <!-- Initial Upload / Dropzone Section -->
+    <div id="dropZoneContainer" class="my-auto py-10 flex flex-col items-center justify-center">
+        <div id="dropTarget"
+             class="w-full max-w-2xl bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-cyan-500 dark:hover:border-cyan-400 rounded-3xl p-10 sm:p-14 text-center cursor-pointer transition-all shadow-xl group">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+            </div>
+            <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">Drop XIA Binary Waveform Stream Here</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto">
+                Binary Format: <code class="text-cyan-600 dark:text-cyan-400 font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">7 &times; 32-bit words</code> (28 bytes) header followed by <code class="text-cyan-600 dark:text-cyan-400 font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">N &times; 16-bit</code> ADC samples.
+            </p>
+
+            <div class="flex flex-wrap justify-center gap-3">
+                <button type="button" onclick="triggerFileInput()"
+                        class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white dark:text-slate-950 font-bold px-6 py-2.5 rounded-xl text-sm transition-all shadow-md flex items-center gap-2">
+                    <i data-lucide="folder-open" class="w-4 h-4"></i> Select Binary File
+                </button>
+                <button type="button" onclick="loadUserHexDemo()"
+                        class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium px-5 py-2.5 rounded-xl text-sm transition-all flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Load Demo Run (16364 pts, 250 MSPS, CPS=0&rarr;1)
+                </button>
+            </div>
+
+            <div class="mt-6 text-xs text-slate-400 dark:text-slate-500 font-mono">
+                Supports non-blocking chunked indexing for large runs, sequence continuity verification, and CPS=0 fallback.
+            </div>
+        </div>
+
+        <!-- Parsing Progress Bar (Visible during indexing of large files) -->
+        <div id="parseProgressContainer" class="hidden w-full max-w-2xl mt-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div class="flex justify-between items-center text-xs font-mono text-slate-600 dark:text-slate-400 mb-2">
+                    <span id="parseStatusText" class="flex items-center gap-2">
+                        <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-cyan-500"></i>
+                        Indexing records non-blocking...
+                    </span>
+                <span id="parsePercentage" class="font-bold text-cyan-600 dark:text-cyan-400">0%</span>
+            </div>
+            <div class="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                <div id="parseProgressBar" class="bg-cyan-600 h-full w-0 transition-all duration-100 rounded-full"></div>
+            </div>
+        </div>
+
+        <input type="file" id="binaryFileInput" class="hidden" accept=".bin,.dat,.raw,*">
+    </div>
+
+    <!-- Viewer & Analysis Dashboard (Hidden until binary is loaded) -->
+    <div id="viewerDashboard" class="hidden flex flex-col space-y-4">
+
+        <!-- Stream Alignment & Offset Validator Card -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                        <span class="inline-flex p-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+                            <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        </span>
+                    <h3 class="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                        Stream Alignment & Offset Validator
+                    </h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div id="badgeSyncStatus" class="text-xs font-mono font-medium px-2.5 py-0.5 rounded-full border">
+                        Checking...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Offset Metrics Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 pt-3 text-xs font-mono">
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">Header Offset</span>
+                    <span id="valStartOffset" class="font-bold text-slate-900 dark:text-slate-100 text-sm">0x0</span>
+                    <span id="valStartByte" class="text-[10px] text-slate-500 block">(0 B)</span>
+                </div>
+
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">Payload Length (W0)</span>
+                    <span id="valSampleCount" class="font-bold text-cyan-600 dark:text-cyan-400 text-sm">0 pts</span>
+                    <span id="valDataBytes" class="text-[10px] text-slate-500 block">0 bytes payload</span>
+                </div>
+
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">Total Record Size</span>
+                    <span id="valRecordSize" class="font-bold text-slate-900 dark:text-slate-100 text-sm">28 B</span>
+                    <span class="text-[10px] text-slate-500 block">28H + 2&times;N Data</span>
+                </div>
+
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">Next Record Offset</span>
+                    <span id="valNextOffset" class="font-bold text-indigo-600 dark:text-indigo-400 text-sm">0x0</span>
+                    <span id="valDeltaStep" class="text-[10px] text-slate-500 block">+0 B step</span>
+                </div>
+
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">CPS Timebase Word</span>
+                    <span id="valCpsDisplay" class="font-bold text-emerald-600 dark:text-emerald-400 text-sm">1</span>
+                    <span id="valCpsNote" class="text-[10px] text-slate-500 block">Standard</span>
+                </div>
+
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                    <span class="text-slate-400 block text-[10px] uppercase font-sans">File Boundary Check</span>
+                    <span id="valBoundaryStatus" class="font-bold text-slate-900 dark:text-slate-100 text-sm">Aligned</span>
+                    <span id="valTotalFileBytes" class="text-[10px] text-slate-500 block">0 B Total</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Record Navigation & Configuration Bar -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 transition-colors">
+
+            <!-- Run Navigation Controls (Forwards/Backwards in Run) -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center bg-slate-100 dark:bg-slate-950 rounded-xl p-1 border border-slate-200 dark:border-slate-800">
+                    <button id="navFirstBtn" onclick="goToRecord(0)" title="First Record (Home)" class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none">
+                        <i data-lucide="chevrons-left" class="w-4 h-4"></i>
+                    </button>
+                    <button id="navPrevBtn" onclick="prevRecord()" title="Previous Record (Left Arrow)" class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+
+                    <div class="px-2 flex items-center gap-1.5 font-mono text-xs">
+                        <span class="text-slate-400">Record</span>
+                        <input type="number" id="directRecordInput" min="1" value="1"
+                               class="w-16 bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 font-bold border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center focus:outline-none focus:border-cyan-500">
+                        <span class="text-slate-400">/ <span id="totalRecordsCount" class="text-slate-700 dark:text-slate-300 font-bold">0</span></span>
+                    </div>
+
+                    <button id="navNextBtn" onclick="nextRecord()" title="Next Record (Right Arrow)" class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                    <button id="navLastBtn" onclick="goToRecord(filteredRecords.length - 1)" title="Last Record (End)" class="p-1.5 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none">
+                        <i data-lucide="chevrons-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Scrubber Slider -->
+                <input type="range" id="recordSlider" min="0" max="0" value="0"
+                       class="w-28 sm:w-44 accent-cyan-500 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" title="Scrub through run records">
+            </div>
+
+            <!-- Filter & Domain Configuration -->
+            <div class="flex flex-wrap items-center gap-3">
+                <!-- Channel Selector -->
+                <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+                    <span class="text-slate-500 dark:text-slate-400 font-mono">Channel:</span>
+                    <select id="channelFilterSelect" onchange="onChannelFilterChange()"
+                            class="bg-white dark:bg-slate-900 text-cyan-600 dark:text-cyan-400 font-mono font-bold border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All Channels</option>
+                    </select>
+                </div>
+
+                <!-- X-Axis Domain Switch (Samples vs. Timebase) -->
+                <div class="flex items-center bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono">
+                    <button id="xAxisSamplesBtn" onclick="setXAxisMode('samples')"
+                            class="px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition-all">
+                        Sample Count
+                    </button>
+                    <button id="xAxisTimeBtn" onclick="setXAxisMode('time')"
+                            class="px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                        Timebase
+                    </button>
+                </div>
+
+                <!-- Y-Axis Scale Mode -->
+                <div class="flex items-center bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-mono">
+                    <button id="yScaleAutoBtn" onclick="setYScaleMode('auto')"
+                            class="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white font-bold shadow-sm transition-all">
+                        Auto Y
+                    </button>
+                    <button id="yScaleFullBtn" onclick="setYScaleMode('adc')"
+                            class="px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all" title="Fit to 2^BITS dynamic range">
+                        Full ADC
+                    </button>
+                </div>
+
+                <div class="h-6 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block"></div>
+
+                <!-- Open File Action in Viewer Toolbar -->
+                <button onclick="triggerFileInput()"
+                        class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white dark:text-slate-950 font-bold px-3 py-1.5 rounded-xl text-xs font-mono transition-all flex items-center gap-1.5 shadow-sm"
+                        title="Load another binary data file">
+                    <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                    <span>Open File</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Split: Waveform & Header Columns -->
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+
+            <!-- Left 3 Columns: Waveform Trace & Statistics -->
+            <div class="lg:col-span-3 flex flex-col gap-4">
+
+                <!-- Waveform Card -->
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col h-[530px] transition-colors">
+                    <!-- Graph Toolbar -->
+                    <div class="flex flex-wrap items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 gap-2 shrink-0">
+                        <div class="flex items-center gap-2">
+                            <span class="h-2.5 w-2.5 rounded-full bg-cyan-500 animate-pulse"></span>
+                            <h3 class="font-bold text-sm text-slate-800 dark:text-slate-200">ADC Trace Waveform</h3>
+                            <span id="chartSubTitle" class="text-xs text-slate-500 dark:text-slate-400 font-mono"></span>
+                        </div>
+
+                        <!-- Zoom & Export Tools -->
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <button onclick="zoomWaveform(1.2)" class="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Zoom In X">
+                                <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i> In
+                            </button>
+                            <button onclick="zoomWaveform(0.8)" class="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Zoom Out X">
+                                <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i> Out
+                            </button>
+                            <button onclick="resetWaveformZoom()" class="px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Reset Zoom">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Reset
+                            </button>
+                            <span class="text-slate-300 dark:text-slate-700">|</span>
+                            <button onclick="exportCurrentCSV()" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Export CSV">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-500"></i> CSV
+                            </button>
+                            <button onclick="exportChartImage()" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1" title="Save PNG">
+                                <i data-lucide="camera" class="w-3.5 h-3.5 text-cyan-500"></i> PNG
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Chart Canvas Container -->
+                    <div class="relative flex-grow w-full pt-2 min-h-0">
+                        <canvas id="waveformCanvas"></canvas>
+                    </div>
+
+                    <!-- Zoom Guidance Footer -->
+                    <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
+                        <span>Mouse: <kbd class="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-700">Scroll Wheel</kbd> zoom X-axis &bull; <kbd class="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-700">Click + Drag</kbd> pan</span>
+                        <span id="sampleRateBadge" class="text-cyan-600 dark:text-cyan-400 font-semibold">-- MSPS</span>
+                    </div>
+                </div>
+
+                <!-- Quantitative Statistics Panel -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 font-mono">
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">Min Value</span>
+                        <span id="statMin" class="text-base font-bold text-slate-800 dark:text-slate-200">0</span>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">Max Value</span>
+                        <span id="statMax" class="text-base font-bold text-cyan-600 dark:text-cyan-400">0</span>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">Peak-To-Peak</span>
+                        <span id="statPkPk" class="text-base font-bold text-slate-800 dark:text-slate-200">0</span>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">Mean Baseline</span>
+                        <span id="statMean" class="text-base font-bold text-slate-800 dark:text-slate-200">0.0</span>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">RMS Noise (σ)</span>
+                        <span id="statRms" class="text-base font-bold text-amber-500">0.00</span>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+                        <span class="text-[10px] uppercase text-slate-400 block font-sans">Peak Position</span>
+                        <span id="statPeakPos" class="text-base font-bold text-indigo-500">#0</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right 1 Column: Header Words Decoding Card -->
+            <div class="space-y-4">
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm transition-colors">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                        <h3 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="binary" class="w-4 h-4 text-cyan-500"></i>
+                            Header Decoded (7 Words)
+                        </h3>
+                        <span class="text-[11px] font-mono text-slate-400">28 Bytes</span>
+                    </div>
+
+                    <div class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs font-mono mt-2">
+                        <!-- Word 0 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W0: Data Length (N)</span>
+                                <span id="w0Value" class="text-slate-800 dark:text-slate-200 font-bold">0 samples</span>
+                            </div>
+                            <span id="w0Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 1 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W1: Run ID</span>
+                                <span id="w1Value" class="text-indigo-600 dark:text-indigo-400 font-bold">Run #0</span>
+                            </div>
+                            <span id="w1Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 2 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W2: Channel</span>
+                                <span id="w2Value" class="text-cyan-600 dark:text-cyan-400 font-bold">Ch 0</span>
+                            </div>
+                            <span id="w2Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 3 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W3: Count in File</span>
+                                <span id="w3Value" class="text-slate-800 dark:text-slate-200 font-bold">#0</span>
+                            </div>
+                            <span id="w3Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 4 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W4: ADC MSPS</span>
+                                <span id="w4Value" class="text-slate-800 dark:text-slate-200 font-bold">0 MSPS</span>
+                            </div>
+                            <span id="w4Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 5 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W5: ADC BITS</span>
+                                <span id="w5Value" class="text-slate-800 dark:text-slate-200 font-bold">14 bits</span>
+                            </div>
+                            <span id="w5Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+
+                        <!-- Word 6 -->
+                        <div class="py-2 flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-400 block text-[10px] font-sans">W6: Clocks/Sample (CPS)</span>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span id="w6Value" class="text-slate-800 dark:text-slate-200 font-bold">1</span>
+                                    <span id="cpsFallbackTag" class="hidden text-[9px] bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800 px-1 py-0.2 rounded font-sans font-semibold">
+                                            0 &rarr; 1 (Raw Clock)
+                                        </span>
+                                </div>
+                            </div>
+                            <span id="w6Hex" class="text-slate-400 dark:text-slate-500 text-[11px]">0x00000000</span>
+                        </div>
+                    </div>
+
+                    <!-- Derived Timebase -->
+                    <div class="mt-3 p-2.5 bg-slate-50 dark:bg-slate-950/80 rounded-xl border border-slate-100 dark:border-slate-800 text-[11px] font-mono">
+                        <span class="text-slate-400 block text-[10px] font-sans mb-0.5">Calculated Sample Interval (&Delta;t):</span>
+                        <span id="derivedDt" class="text-cyan-600 dark:text-cyan-300 font-bold">-- ns</span>
+                        <span id="derivedTotalTime" class="text-slate-500 dark:text-slate-400 block mt-0.5">Total Trace Span: -- µs</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Diagnostics Log Panel -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm transition-colors">
+            <details class="group">
+                <summary class="flex items-center justify-between cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400 select-none">
+                        <span class="flex items-center gap-2">
+                            <i data-lucide="terminal" class="w-4 h-4 text-slate-400"></i>
+                            <span class="text-slate-700 dark:text-slate-200 font-bold">Stream Integrity & Resync Diagnostic Console</span>
+                            <span id="diagBadge" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 font-mono">0 events</span>
+                        </span>
+                    <span class="text-cyan-500 group-open:rotate-180 transition-transform">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </span>
+                </summary>
+                <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <div id="diagnosticsLog" class="max-h-48 overflow-y-auto font-mono text-[11px] p-3 rounded-xl bg-slate-950 text-slate-300 space-y-1.5 border border-slate-800">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </details>
+        </div>
+
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="w-full border-t border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 py-3 mt-auto transition-colors">
+    <div class="max-w-[1700px] mx-auto px-4 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono gap-2">
+        <div>XIA Waveform Viewer &bull; Version 2.0</div>
+        <div>Timebase: <span class="text-slate-700 dark:text-slate-300">&Delta;t = ((CPS===0?1:CPS) / (MSPS &times; 10⁶)) s</span></div>
+    </div>
+</footer>
+
+<!-- Application Script -->
+<script>
+    // Lucide Icons initialization
+    lucide.createIcons();
+
+    // Binary Format Constants (7 x uint32_t = 28 bytes)
+    const HEADER_WORDS = 7;
+    const HEADER_BYTES = HEADER_WORDS * 4;
+
+    // Application State
+    let rawBuffer = null;
+    let dataView = null;
+    let allRecords = [];
+    let filteredRecords = [];
+    let activeRecordIndex = 0;
+    let isLittleEndian = true;
+    let isSignedSamples = false; // Default unsigned 16-bit
+    let xAxisMode = 'samples'; // 'samples' | 'time'
+    let yScaleMode = 'auto'; // 'auto' | 'adc'
+    let chartInstance = null;
+    let diagnosticEntries = [];
+
+    // DOM elements
+    const dropZoneContainer = document.getElementById('dropZoneContainer');
+    const dropTarget = document.getElementById('dropTarget');
+    const binaryFileInput = document.getElementById('binaryFileInput');
+    const viewerDashboard = document.getElementById('viewerDashboard');
+
+    const parseProgressContainer = document.getElementById('parseProgressContainer');
+    const parseProgressBar = document.getElementById('parseProgressBar');
+    const parsePercentage = document.getElementById('parsePercentage');
+    const parseStatusText = document.getElementById('parseStatusText');
+
+    const statusNotification = document.getElementById('statusNotification');
+    const notifTitle = document.getElementById('notifTitle');
+    const notifDetails = document.getElementById('notifDetails');
+    const notifIcon = document.getElementById('notifIcon');
+
+    // Navigation elements
+    const navFirstBtn = document.getElementById('navFirstBtn');
+    const navPrevBtn = document.getElementById('navPrevBtn');
+    const navNextBtn = document.getElementById('navNextBtn');
+    const navLastBtn = document.getElementById('navLastBtn');
+    const directRecordInput = document.getElementById('directRecordInput');
+    const totalRecordsCount = document.getElementById('totalRecordsCount');
+    const recordSlider = document.getElementById('recordSlider');
+    const channelFilterSelect = document.getElementById('channelFilterSelect');
+
+    // Mode toggles
+    const endianLittleBtn = document.getElementById('endianLittleBtn');
+    const endianBigBtn = document.getElementById('endianBigBtn');
+    const sampleSignedBtn = document.getElementById('sampleSignedBtn');
+    const sampleUnsignedBtn = document.getElementById('sampleUnsignedBtn');
+    const xAxisSamplesBtn = document.getElementById('xAxisSamplesBtn');
+    const xAxisTimeBtn = document.getElementById('xAxisTimeBtn');
+    const yScaleAutoBtn = document.getElementById('yScaleAutoBtn');
+    const yScaleFullBtn = document.getElementById('yScaleFullBtn');
+
+    // Header Decoded elements
+    const w0Value = document.getElementById('w0Value');
+    const w0Hex = document.getElementById('w0Hex');
+    const w1Value = document.getElementById('w1Value');
+    const w1Hex = document.getElementById('w1Hex');
+    const w2Value = document.getElementById('w2Value');
+    const w2Hex = document.getElementById('w2Hex');
+    const w3Value = document.getElementById('w3Value');
+    const w3Hex = document.getElementById('w3Hex');
+    const w4Value = document.getElementById('w4Value');
+    const w4Hex = document.getElementById('w4Hex');
+    const w5Value = document.getElementById('w5Value');
+    const w5Hex = document.getElementById('w5Hex');
+    const w6Value = document.getElementById('w6Value');
+    const w6Hex = document.getElementById('w6Hex');
+    const cpsFallbackTag = document.getElementById('cpsFallbackTag');
+    const derivedDt = document.getElementById('derivedDt');
+    const derivedTotalTime = document.getElementById('derivedTotalTime');
+
+    // Inspector & Alignment UI
+    const badgeSyncStatus = document.getElementById('badgeSyncStatus');
+    const valStartOffset = document.getElementById('valStartOffset');
+    const valStartByte = document.getElementById('valStartByte');
+    const valSampleCount = document.getElementById('valSampleCount');
+    const valDataBytes = document.getElementById('valDataBytes');
+    const valRecordSize = document.getElementById('valRecordSize');
+    const valNextOffset = document.getElementById('valNextOffset');
+    const valDeltaStep = document.getElementById('valDeltaStep');
+    const valCpsDisplay = document.getElementById('valCpsDisplay');
+    const valCpsNote = document.getElementById('valCpsNote');
+    const valBoundaryStatus = document.getElementById('valBoundaryStatus');
+    const valTotalFileBytes = document.getElementById('valTotalFileBytes');
+
+    // Statistics elements
+    const statMin = document.getElementById('statMin');
+    const statMax = document.getElementById('statMax');
+    const statPkPk = document.getElementById('statPkPk');
+    const statMean = document.getElementById('statMean');
+    const statRms = document.getElementById('statRms');
+    const statPeakPos = document.getElementById('statPeakPos');
+    const chartSubTitle = document.getElementById('chartSubTitle');
+    const sampleRateBadge = document.getElementById('sampleRateBadge');
+
+    // Diagnostic log elements
+    const diagnosticsLog = document.getElementById('diagnosticsLog');
+    const diagBadge = document.getElementById('diagBadge');
+
+    // --- Theme Switcher ---
+    function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.theme = isDark ? 'dark' : 'light';
+        if (chartInstance) {
+            renderCurrentWaveform();
+        }
+    }
+
+    // --- Drag and Drop File Handlers ---
+    function triggerFileInput() {
+        binaryFileInput.value = '';
+        binaryFileInput.click();
+    }
+
+    binaryFileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) {
+            processFile(e.target.files[0]);
+        }
+    });
+
+    dropTarget.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropTarget.classList.add('drag-active');
+    });
+
+    ['dragleave', 'dragend'].forEach(evt => {
+        dropTarget.addEventListener(evt, (e) => {
+            e.preventDefault();
+            dropTarget.classList.remove('drag-active');
+        });
+    });
+
+    dropTarget.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropTarget.classList.remove('drag-active');
+        if (e.dataTransfer.files.length) {
+            processFile(e.dataTransfer.files[0]);
+        }
+    });
+
+    // --- Mode Toggles ---
+    function setEndianness(le) {
+        if (isLittleEndian === le) return;
+        isLittleEndian = le;
+        if (isLittleEndian) {
+            endianLittleBtn.className = "px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all";
+            endianBigBtn.className = "px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        } else {
+            endianBigBtn.className = "px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all";
+            endianLittleBtn.className = "px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        }
+        if (rawBuffer) parseBinaryRunAsync();
+    }
+
+    function setSampleEncoding(signed) {
+        if (isSignedSamples === signed) return;
+        isSignedSamples = signed;
+        if (isSignedSamples) {
+            sampleSignedBtn.className = "px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all";
+            sampleUnsignedBtn.className = "px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        } else {
+            sampleUnsignedBtn.className = "px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all";
+            sampleSignedBtn.className = "px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        }
+        renderCurrentWaveform();
+    }
+
+    function setXAxisMode(mode) {
+        xAxisMode = mode;
+        if (mode === 'samples') {
+            xAxisSamplesBtn.className = "px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition-all";
+            xAxisTimeBtn.className = "px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        } else {
+            xAxisTimeBtn.className = "px-2.5 py-1 rounded-lg bg-cyan-600 text-white font-bold transition-all";
+            xAxisSamplesBtn.className = "px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        }
+        renderCurrentWaveform();
+    }
+
+    function setYScaleMode(mode) {
+        yScaleMode = mode;
+        if (mode === 'auto') {
+            yScaleAutoBtn.className = "px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white font-bold shadow-sm transition-all";
+            yScaleFullBtn.className = "px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        } else {
+            yScaleFullBtn.className = "px-2 py-1 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white font-bold shadow-sm transition-all";
+            yScaleAutoBtn.className = "px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+        }
+        renderCurrentWaveform();
+    }
+
+    // Navigation sliders and inputs
+    recordSlider.addEventListener('input', (e) => {
+        goToRecord(parseInt(e.target.value, 10));
+    });
+
+    directRecordInput.addEventListener('change', (e) => {
+        let val = parseInt(e.target.value, 10) - 1;
+        if (isNaN(val)) val = 0;
+        goToRecord(val);
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (viewerDashboard.classList.contains('hidden')) return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+
+        if (e.key === 'ArrowRight') nextRecord();
+        else if (e.key === 'ArrowLeft') prevRecord();
+        else if (e.key === 'Home') goToRecord(0);
+        else if (e.key === 'End') goToRecord(filteredRecords.length - 1);
+    });
+
+    // --- Diagnostics Logging ---
+    function logDiag(message, type = 'info') {
+        const time = new Date().toISOString().substring(11, 23);
+        diagnosticEntries.push({ time, message, type });
+
+        const row = document.createElement('div');
+        let color = 'text-slate-300';
+        if (type === 'warn') color = 'text-amber-400 font-semibold';
+        if (type === 'error') color = 'text-rose-400 font-bold';
+        if (type === 'success') color = 'text-emerald-400';
+
+        row.className = `${color} leading-relaxed flex items-start gap-2`;
+        row.innerHTML = `<span class="text-slate-500 font-normal shrink-0">[${time}]</span> <span>${message}</span>`;
+        diagnosticsLog.appendChild(row);
+        diagnosticsLog.scrollTop = diagnosticsLog.scrollHeight;
+        diagBadge.textContent = `${diagnosticEntries.length} events`;
+    }
+
+    function clearDiag() {
+        diagnosticEntries = [];
+        diagnosticsLog.innerHTML = '';
+        diagBadge.textContent = '0 events';
+    }
+
+    // --- File Loading & Non-Blocking Async Parser ---
+    function processFile(file) {
+        clearDiag();
+        dismissNotification();
+        logDiag(`Opening file: "${file.name}" (${(file.size / 1024).toFixed(1)} KB)`);
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            rawBuffer = evt.target.result;
+            dataView = new DataView(rawBuffer);
+            parseBinaryRunAsync();
+        };
+        reader.onerror = function() {
+            showNotification("File Read Error", "Could not read binary file.", "error");
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    /**
+     * Non-blocking chunked parser:
+     * Header = 7 x 32-bit words (28 bytes): [length, run_id, channel, count, msps, bits, cps]
+     * Step = 28 + length * 2 bytes.
+     * If CPS is 0, assume CPS = 1 (effective 1 clock per sample, display notice '0 -> 1 (Raw Clock)').
+     */
+    function parseBinaryRunAsync() {
+        allRecords = [];
+        const byteLength = rawBuffer.byteLength;
+        valTotalFileBytes.textContent = `${byteLength.toLocaleString()} B`;
+
+        if (byteLength < HEADER_BYTES) {
+            showNotification("File Too Small", `Binary file is smaller than ${HEADER_BYTES} bytes (minimum ${HEADER_WORDS} words).`, "error");
+            logDiag(`File too small (< ${HEADER_BYTES} bytes). Aborted.`, "error");
+            return;
+        }
+
+        parseProgressContainer.classList.remove('hidden');
+        parseProgressBar.style.width = '0%';
+        parsePercentage.textContent = '0%';
+        parseStatusText.textContent = 'Indexing binary stream records...';
+
+        let offset = 0;
+        let recordCounter = 0;
+        let lastCountInFile = null;
+        let zeroCpsDetectedCount = 0;
+        let alignmentErrors = 0;
+        const CHUNK_TIME_LIMIT_MS = 16; // 60 FPS non-blocking
+
+        function parseChunk() {
+            const startTime = performance.now();
+
+            while (offset + HEADER_BYTES <= byteLength) {
+                const headerStart = offset;
+
+                // Read 7 32-bit words
+                const nSamples    = dataView.getUint32(offset,      isLittleEndian); // words[0]: wfm_length / sizeof(uint16_t)
+                const runId       = dataView.getUint32(offset + 4,  isLittleEndian); // words[1]: wfm_run_id
+                const channel     = dataView.getUint32(offset + 8,  isLittleEndian); // words[2]: wfm_channel
+                const countInFile = dataView.getUint32(offset + 12, isLittleEndian); // words[3]: wfm_count
+                const msps        = dataView.getUint32(offset + 16, isLittleEndian); // words[4]: wfm_msps
+                const bits        = dataView.getUint32(offset + 20, isLittleEndian); // words[5]: wfm_bits
+                const rawCps      = dataView.getUint32(offset + 24, isLittleEndian); // words[6]: wfm_cps
+
+                // CRITICAL RULE: If CPS is 0, assume CPS = 1 (effective 1 clock per sample)
+                const effectiveCps = (rawCps === 0) ? 1 : rawCps;
+                const wasCpsZero = (rawCps === 0);
+                if (wasCpsZero) zeroCpsDetectedCount++;
+
+                const dataBytes = nSamples * 2;
+                const totalRecordBytes = HEADER_BYTES + dataBytes;
+                const nextOffset = offset + totalRecordBytes;
+
+                // Guard against invalid/negative record sizes
+                if (totalRecordBytes <= HEADER_BYTES || isNaN(totalRecordBytes)) {
+                    logDiag(`Encountered non-positive record payload at 0x${offset.toString(16).toUpperCase()}. Advancing ${HEADER_BYTES} bytes.`, 'warn');
+                    offset += HEADER_BYTES;
+                    continue;
+                }
+
+                let isMisaligned = false;
+                let notes = [];
+
+                if (wasCpsZero) {
+                    notes.push(`CPS was 0 -> assumed 1 (raw clock)`);
+                }
+                if (nSamples === 0 || nSamples > 20000000) {
+                    notes.push(`Unusual sample count: ${nSamples}`);
+                }
+                if (msps === 0) {
+                    notes.push(`MSPS is 0 (check clock configuration)`);
+                }
+                if (bits < 8 || bits > 32) {
+                    notes.push(`Non-standard ADC resolution: ${bits} bits`);
+                }
+
+                // Check file boundary overrun
+                if (nextOffset > byteLength) {
+                    isMisaligned = true;
+                    alignmentErrors++;
+                    const missing = nextOffset - byteLength;
+                    notes.push(`Truncated record! Missing ${missing} bytes at EOF.`);
+                    logDiag(`Record #${recordCounter} at 0x${headerStart.toString(16).toUpperCase()} truncated by ${missing} bytes.`, 'error');
+                }
+
+                // Count in file continuity check
+                if (lastCountInFile !== null && countInFile !== lastCountInFile + 1) {
+                    notes.push(`Sequence jump: #${lastCountInFile} -> #${countInFile}`);
+                    logDiag(`Sequence jump at Record #${recordCounter}: was #${lastCountInFile}, now #${countInFile}`, 'warn');
+                }
+
+                allRecords.push({
+                    recordIndex: recordCounter,
+                    headerOffset: headerStart,
+                    nSamples: nSamples,
+                    runId: runId,
+                    channel: channel,
+                    countInFile: countInFile,
+                    msps: msps,
+                    bits: bits,
+                    rawCps: rawCps,
+                    effectiveCps: effectiveCps,
+                    wasCpsZero: wasCpsZero,
+                    dataOffset: headerStart + HEADER_BYTES,
+                    dataBytes: dataBytes,
+                    totalBytes: totalRecordBytes,
+                    nextOffset: nextOffset,
+                    isMisaligned: isMisaligned,
+                    notes: notes
+                });
+
+                lastCountInFile = countInFile;
+                recordCounter++;
+
+                if (isMisaligned) {
+                    break;
+                }
+
+                offset = nextOffset;
+
+                // Time slice check for non-blocking UI
+                if (performance.now() - startTime > CHUNK_TIME_LIMIT_MS) {
+                    const progress = Math.min(100, Math.round((offset / byteLength) * 100));
+                    parseProgressBar.style.width = `${progress}%`;
+                    parsePercentage.textContent = `${progress}%`;
+                    parseStatusText.textContent = `Indexed ${allRecords.length.toLocaleString()} records...`;
+                    setTimeout(parseChunk, 0);
+                    return;
+                }
+            }
+
+            // Parsing complete
+            finishParsing(offset, byteLength, zeroCpsDetectedCount, alignmentErrors, recordCounter);
+        }
+
+        setTimeout(parseChunk, 0);
+    }
+
+    function finishParsing(offset, byteLength, zeroCpsDetectedCount, alignmentErrors, recordCounter) {
+        parseProgressContainer.classList.add('hidden');
+
+        const trailingBytes = byteLength - offset;
+        if (trailingBytes > 0 && offset <= byteLength) {
+            logDiag(`Notice: Found ${trailingBytes} trailing/padding bytes after record #${recordCounter - 1}.`, 'warn');
+        }
+
+        if (zeroCpsDetectedCount > 0) {
+            logDiag(`Notice: ${zeroCpsDetectedCount} record(s) had CPS=0. Automatically assumed CPS=1 (1 clock/sample).`, 'warn');
+        }
+
+        logDiag(`Indexing complete: ${allRecords.length} record(s) indexed. Align errors: ${alignmentErrors}`, alignmentErrors > 0 ? 'warn' : 'success');
+
+        if (allRecords.length === 0) {
+            showNotification("No Valid Records Found", `Could not parse valid records with standard ${HEADER_BYTES}-byte headers.`, "error");
+            return;
+        }
+
+        populateChannelFilter();
+        dropZoneContainer.classList.add('hidden');
+        viewerDashboard.classList.remove('hidden');
+        filterRecordsByChannel();
+    }
+
+    // --- Channel Filter Management ---
+    function populateChannelFilter() {
+        const channels = new Set();
+        allRecords.forEach(r => channels.add(r.channel));
+
+        const currentSelected = channelFilterSelect.value;
+        channelFilterSelect.innerHTML = `<option value="ALL">All Channels (${channels.size})</option>`;
+
+        Array.from(channels).sort((a,b) => a - b).forEach(ch => {
+            const opt = document.createElement('option');
+            opt.value = ch;
+            opt.textContent = `Channel ${ch}`;
+            channelFilterSelect.appendChild(opt);
+        });
+
+        if (channels.has(parseInt(currentSelected, 10))) {
+            channelFilterSelect.value = currentSelected;
+        } else {
+            channelFilterSelect.value = "ALL";
+        }
+    }
+
+    function onChannelFilterChange() {
+        filterRecordsByChannel();
+    }
+
+    function filterRecordsByChannel() {
+        const val = channelFilterSelect.value;
+        if (val === 'ALL') {
+            filteredRecords = [...allRecords];
+        } else {
+            const ch = parseInt(val, 10);
+            filteredRecords = allRecords.filter(r => r.channel === ch);
+        }
+
+        totalRecordsCount.textContent = filteredRecords.length;
+        directRecordInput.max = filteredRecords.length;
+        recordSlider.max = Math.max(0, filteredRecords.length - 1);
+
+        if (filteredRecords.length === 0) {
+            showNotification("Channel Empty", "No records matched selected channel.", "warn");
+            return;
+        }
+
+        goToRecord(0);
+    }
+
+    // --- Navigation Logic ---
+    function goToRecord(index) {
+        if (filteredRecords.length === 0) return;
+        if (index < 0) index = 0;
+        if (index >= filteredRecords.length) index = filteredRecords.length - 1;
+
+        activeRecordIndex = index;
+        recordSlider.value = index;
+        directRecordInput.value = index + 1;
+
+        navFirstBtn.disabled = (index === 0);
+        navPrevBtn.disabled = (index === 0);
+        navNextBtn.disabled = (index === filteredRecords.length - 1);
+        navLastBtn.disabled = (index === filteredRecords.length - 1);
+
+        renderCurrentWaveform();
+    }
+
+    function nextRecord() {
+        if (activeRecordIndex < filteredRecords.length - 1) {
+            goToRecord(activeRecordIndex + 1);
+        }
+    }
+
+    function prevRecord() {
+        if (activeRecordIndex > 0) {
+            goToRecord(activeRecordIndex - 1);
+        }
+    }
+
+    // --- Waveform Rendering & Analysis Engine ---
+    function renderCurrentWaveform() {
+        if (!filteredRecords || filteredRecords.length === 0) return;
+
+        const rec = filteredRecords[activeRecordIndex];
+
+        // 1. Update Header Decoded UI (7 Words)
+        w0Value.textContent = `${rec.nSamples.toLocaleString()} samples`;
+        w0Hex.textContent = `0x${rec.nSamples.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w1Value.textContent = `Run #${rec.runId.toLocaleString()}`;
+        w1Hex.textContent = `0x${rec.runId.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w2Value.textContent = `Channel ${rec.channel}`;
+        w2Hex.textContent = `0x${rec.channel.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w3Value.textContent = `#${rec.countInFile.toLocaleString()}`;
+        w3Hex.textContent = `0x${rec.countInFile.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w4Value.textContent = `${rec.msps.toLocaleString()} MSPS`;
+        w4Hex.textContent = `0x${rec.msps.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w5Value.textContent = `${rec.bits} Bits`;
+        w5Hex.textContent = `0x${rec.bits.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        w6Value.textContent = `${rec.effectiveCps} (raw: ${rec.rawCps})`;
+        w6Hex.textContent = `0x${rec.rawCps.toString(16).padStart(8, '0').toUpperCase()}`;
+
+        if (rec.wasCpsZero) {
+            cpsFallbackTag.classList.remove('hidden');
+        } else {
+            cpsFallbackTag.classList.add('hidden');
+        }
+
+        // Effective timebase calculation
+        // dt = effectiveCPS / (MSPS * 1e6)
+        let dtSec = 0;
+        if (rec.msps > 0) {
+            dtSec = rec.effectiveCps / (rec.msps * 1e6);
+        }
+        const dtNs = dtSec * 1e9;
+        derivedDt.textContent = dtNs >= 1000 ? `${(dtNs / 1000).toFixed(3)} µs / sample` : `${dtNs.toFixed(2)} ns / sample`;
+
+        const totalDurationSec = dtSec * rec.nSamples;
+        let durFormatted = "";
+        if (totalDurationSec < 1e-6) durFormatted = `${(totalDurationSec * 1e9).toFixed(2)} ns`;
+        else if (totalDurationSec < 1e-3) durFormatted = `${(totalDurationSec * 1e6).toFixed(2)} µs`;
+        else if (totalDurationSec < 1) durFormatted = `${(totalDurationSec * 1e3).toFixed(2)} ms`;
+        else durFormatted = `${totalDurationSec.toFixed(4)} s`;
+        derivedTotalTime.textContent = `Total Span: ${durFormatted}`;
+
+        sampleRateBadge.textContent = `${rec.msps} MSPS @ CPS=${rec.effectiveCps}${rec.wasCpsZero ? ' (CPS=0→1)' : ''}`;
+
+        // 2. Alignment & Inspector Details
+        valStartOffset.textContent = `0x${rec.headerOffset.toString(16).toUpperCase()}`;
+        valStartByte.textContent = `(${rec.headerOffset.toLocaleString()} B)`;
+        valSampleCount.textContent = `${rec.nSamples.toLocaleString()} pts`;
+        valDataBytes.textContent = `${rec.dataBytes.toLocaleString()} bytes`;
+        valRecordSize.textContent = `${rec.totalBytes.toLocaleString()} B`;
+        valNextOffset.textContent = `0x${rec.nextOffset.toString(16).toUpperCase()}`;
+        valDeltaStep.textContent = `+${rec.totalBytes.toLocaleString()} B step`;
+        valCpsDisplay.textContent = `${rec.effectiveCps}`;
+        valCpsNote.textContent = rec.wasCpsZero ? "0 replaced with 1" : "Standard CPS";
+
+        if (rec.isMisaligned) {
+            badgeSyncStatus.textContent = "Misaligned / Truncated";
+            badgeSyncStatus.className = "text-xs font-mono font-medium px-2.5 py-0.5 rounded-full border border-rose-300 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300";
+            valBoundaryStatus.textContent = "Truncated";
+            valBoundaryStatus.className = "font-bold text-rose-500 text-sm";
+        } else {
+            badgeSyncStatus.textContent = rec.wasCpsZero ? "Valid (CPS=0 Fallback)" : "Strictly Aligned";
+            badgeSyncStatus.className = rec.wasCpsZero
+                ? "text-xs font-mono font-medium px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300"
+                : "text-xs font-mono font-medium px-2.5 py-0.5 rounded-full border border-emerald-300 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300";
+            valBoundaryStatus.textContent = "Verified";
+            valBoundaryStatus.className = "font-bold text-emerald-600 dark:text-emerald-400 text-sm";
+        }
+
+        // 3. Extract ADC Samples
+        const n = rec.nSamples;
+        const samples = new Float64Array(n);
+        const dataStart = rec.dataOffset;
+        const fileBytes = rawBuffer.byteLength;
+
+        let minVal = Infinity;
+        let maxVal = -Infinity;
+        let sum = 0;
+        let maxIndex = 0;
+
+        for (let i = 0; i < n; i++) {
+            const bytePos = dataStart + (i * 2);
+            let val = 0;
+            if (bytePos + 2 <= fileBytes) {
+                val = isSignedSamples
+                    ? dataView.getInt16(bytePos, isLittleEndian)
+                    : dataView.getUint16(bytePos, isLittleEndian);
+            }
+            samples[i] = val;
+
+            if (val < minVal) minVal = val;
+            if (val > maxVal) {
+                maxVal = val;
+                maxIndex = i;
+            }
+            sum += val;
+        }
+
+        if (n === 0) {
+            minVal = 0;
+            maxVal = 0;
+        }
+
+        const mean = n > 0 ? (sum / n) : 0;
+
+        // RMS Noise Calculation
+        let sqDiffSum = 0;
+        for (let i = 0; i < n; i++) {
+            const diff = samples[i] - mean;
+            sqDiffSum += diff * diff;
+        }
+        const rms = n > 0 ? Math.sqrt(sqDiffSum / n) : 0;
+
+        statMin.textContent = minVal.toLocaleString();
+        statMax.textContent = maxVal.toLocaleString();
+        statPkPk.textContent = (maxVal - minVal).toLocaleString();
+        statMean.textContent = mean.toFixed(1);
+        statRms.textContent = rms.toFixed(2);
+        statPeakPos.textContent = `#${maxIndex}`;
+
+        chartSubTitle.textContent = `Run ${rec.runId} • Record #${rec.countInFile} • Ch ${rec.channel} • ${n.toLocaleString()} pts`;
+
+        // 4. Downsampling for smooth 60fps rendering if n > 4000
+        const step = n > 4000 ? Math.ceil(n / 3000) : 1;
+        const xVals = [];
+        const yVals = [];
+
+        let timeMultiplier = 1e6;
+        let timeUnitLabel = "µs";
+        if (totalDurationSec < 1e-6) {
+            timeMultiplier = 1e9;
+            timeUnitLabel = "ns";
+        } else if (totalDurationSec < 1e-3) {
+            timeMultiplier = 1e6;
+            timeUnitLabel = "µs";
+        } else if (totalDurationSec < 1) {
+            timeMultiplier = 1e3;
+            timeUnitLabel = "ms";
+        } else {
+            timeMultiplier = 1;
+            timeUnitLabel = "s";
+        }
+
+        for (let i = 0; i < n; i += step) {
+            if (xAxisMode === 'samples') {
+                xVals.push(i);
+            } else {
+                const t = (i * dtSec) * timeMultiplier;
+                xVals.push(parseFloat(t.toFixed(4)));
+            }
+            yVals.push(samples[i]);
+        }
+
+        if ((n - 1) % step !== 0 && n > 0) {
+            if (xAxisMode === 'samples') {
+                xVals.push(n - 1);
+            } else {
+                xVals.push(parseFloat(((n - 1) * dtSec * timeMultiplier).toFixed(4)));
+            }
+            yVals.push(samples[n - 1]);
+        }
+
+        // 5. Y-Axis Scale Limits
+        let yMin = undefined;
+        let yMax = undefined;
+        if (yScaleMode === 'adc') {
+            const bits = Math.min(rec.bits, 16);
+            if (isSignedSamples) {
+                yMin = -Math.pow(2, bits - 1);
+                yMax = Math.pow(2, bits - 1) - 1;
+            } else {
+                yMin = 0;
+                yMax = Math.pow(2, bits) - 1;
+            }
+        }
+
+        // 6. Draw with Chart.js
+        const ctx = document.getElementById('waveformCanvas').getContext('2d');
+        if (chartInstance) {
+            chartInstance.destroy();
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        const gridColor = isDark ? '#1e293b' : '#e2e8f0';
+        const tickColor = isDark ? '#64748b' : '#94a3b8';
+        const xLabelText = xAxisMode === 'samples' ? 'Sample Count (index)' : `Time (${timeUnitLabel})`;
+
+        chartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: xVals,
+                datasets: [{
+                    label: `Ch ${rec.channel} ADC`,
+                    data: yVals,
+                    borderColor: '#06b6d4',
+                    backgroundColor: isDark ? 'rgba(6, 182, 212, 0.08)' : 'rgba(6, 182, 212, 0.12)',
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: true,
+                    tension: 0.05
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: (items) => `${xLabelText}: ${items[0].label}`,
+                            label: (item) => `ADC: ${item.raw.toLocaleString()}`
+                        }
+                    },
+                    zoom: {
+                        pan: {
+                            enabled: true,
+                            mode: 'x',
+                            modifierKey: null,
+                        },
+                        zoom: {
+                            wheel: { enabled: true },
+                            pinch: { enabled: true },
+                            mode: 'x',
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: xLabelText,
+                            color: tickColor,
+                            font: { size: 11, family: 'JetBrains Mono' }
+                        },
+                        grid: { color: gridColor, drawBorder: false },
+                        ticks: { color: tickColor, font: { family: 'JetBrains Mono' }, maxTicksLimit: 12 }
+                    },
+                    y: {
+                        min: yMin,
+                        max: yMax,
+                        title: {
+                            display: true,
+                            text: `ADC Amplitude (${isSignedSamples ? 'Signed 16b' : 'Unsigned 16b'})`,
+                            color: tickColor,
+                            font: { size: 11, family: 'JetBrains Mono' }
+                        },
+                        grid: { color: gridColor, drawBorder: false },
+                        ticks: { color: tickColor, font: { family: 'JetBrains Mono' } }
+                    }
+                }
+            }
+        });
+    }
+
+    // --- Zoom Helpers ---
+    function zoomWaveform(factor) {
+        if (chartInstance) {
+            chartInstance.zoom(factor);
+        }
+    }
+
+    function resetWaveformZoom() {
+        if (chartInstance) {
+            chartInstance.resetZoom();
+        }
+    }
+
+    // --- Export Functions ---
+    function exportCurrentCSV() {
+        if (filteredRecords.length === 0) return;
+        const rec = filteredRecords[activeRecordIndex];
+        const n = rec.nSamples;
+        const dataStart = rec.dataOffset;
+        const dtSec = rec.msps > 0 ? (rec.effectiveCps / (rec.msps * 1e6)) : 0;
+
+        let csvContent = `SampleIndex,TimeSeconds,ADCValue\n`;
+        for (let i = 0; i < n; i++) {
+            const bytePos = dataStart + (i * 2);
+            let val = 0;
+            if (bytePos + 2 <= rawBuffer.byteLength) {
+                val = isSignedSamples
+                    ? dataView.getInt16(bytePos, isLittleEndian)
+                    : dataView.getUint16(bytePos, isLittleEndian);
+            }
+            const t = (i * dtSec).toExponential(8);
+            csvContent += `${i},${t},${val}\n`;
+        }
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `xia_waveform_run${rec.runId}_rec${rec.countInFile}_ch${rec.channel}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        logDiag(`Run ${rec.runId} Record #${rec.countInFile} exported to CSV.`, 'success');
+    }
+
+    function exportChartImage() {
+        if (!chartInstance) return;
+        const rec = filteredRecords[activeRecordIndex];
+        const a = document.createElement('a');
+        a.href = chartInstance.toBase64Image('image/png', 1.0);
+        a.download = `xia_waveform_run${rec.runId}_ch${rec.channel}_rec${rec.countInFile}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
+    // --- Notifications ---
+    function showNotification(title, msg, type = 'warn') {
+        notifTitle.textContent = title;
+        notifDetails.textContent = msg;
+        statusNotification.classList.remove('hidden');
+
+        if (type === 'error') {
+            statusNotification.className = 'rounded-xl p-4 text-xs sm:text-sm border transition-all flex items-start gap-3 shadow-md bg-rose-50 dark:bg-rose-950/80 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200';
+            notifIcon.setAttribute('data-lucide', 'alert-octagon');
+        } else if (type === 'warn') {
+            statusNotification.className = 'rounded-xl p-4 text-xs sm:text-sm border transition-all flex items-start gap-3 shadow-md bg-amber-50 dark:bg-amber-950/80 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200';
+            notifIcon.setAttribute('data-lucide', 'alert-triangle');
+        } else {
+            statusNotification.className = 'rounded-xl p-4 text-xs sm:text-sm border transition-all flex items-start gap-3 shadow-md bg-emerald-50 dark:bg-emerald-950/80 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200';
+            notifIcon.setAttribute('data-lucide', 'check-circle');
+        }
+        lucide.createIcons();
+    }
+
+    function dismissNotification() {
+        statusNotification.classList.add('hidden');
+    }
+
+    // --- Synthetic Demo Generator Matching Updated 7-Word Header Format ---
+    /**
+     * Recreates the 7-word (28-byte) binary pattern:
+     * 0x00: ec 3f 00 00 -> 16,364 samples (0x3FEC)
+     * 0x04: e9 03 00 00 -> Run ID 1001 (0x03E9)
+     * 0x08: 00 00 00 00 -> Channel 0
+     * 0x0C: 00 00 00 00 -> Count 0
+     * 0x10: fa 00 00 00 -> 250 MSPS
+     * 0x14: 0e 00 00 00 -> 14 Bits
+     * 0x18: 00 00 00 00 -> CPS = 0 (Assumed as CPS = 1)
+     * Followed by 16,364 16-bit ADC samples at baseline 0x0400 (1024) + nuclear radiation pulses.
+     */
+    function loadUserHexDemo() {
+        clearDiag();
+        dismissNotification();
+        logDiag("Building synthetic XIA dataset (7-word header: N=16,364, Run ID=1001, 250 MSPS, 14 Bits, CPS=0 -> 1, Baseline=1024)...");
+
+        const numRecords = 4;
+        const nSamples = 16364; // 0x3FEC
+        const runId = 1001;
+        const recordBytes = HEADER_BYTES + (nSamples * 2); // 32,756 bytes per record
+        const totalBytes = recordBytes * numRecords;
+
+        const buffer = new ArrayBuffer(totalBytes);
+        const view = new DataView(buffer);
+
+        for (let r = 0; r < numRecords; r++) {
+            const bOffset = r * recordBytes;
+
+            // Word 0: 16,364 (0x3FEC)
+            view.setUint32(bOffset, nSamples, true);
+            // Word 1: Run ID
+            view.setUint32(bOffset + 4, runId, true);
+            // Word 2: Channel (0 or 1)
+            view.setUint32(bOffset + 8, r % 2, true);
+            // Word 3: Count in file (r)
+            view.setUint32(bOffset + 12, r, true);
+            // Word 4: 250 MSPS (0x000000FA)
+            view.setUint32(bOffset + 16, 250, true);
+            // Word 5: 14 bits (0x0000000E)
+            view.setUint32(bOffset + 20, 14, true);
+            // Word 6: CPS = 0 (0x00000000) -> Test automatic 0 -> 1 fallback!
+            view.setUint32(bOffset + 24, 0, true);
+
+            // Samples: 16-bit unsigned, Baseline ~ 1024 (0x0400)
+            const dataStart = bOffset + HEADER_BYTES;
+            const baseline = 1024;
+            const peakLoc = 2500 + (r * 1200);
+
+            for (let s = 0; s < nSamples; s++) {
+                let adcVal = baseline + Math.floor((Math.random() - 0.5) * 8);
+
+                // Simulated radiation pulse (fast rise, exponential decay)
+                if (s >= peakLoc) {
+                    const dt = s - peakLoc;
+                    const pulseAmp = 7200 + (r * 1200);
+                    const decayTau = 350;
+                    const pulse = pulseAmp * (dt / (decayTau * 0.15)) * Math.exp(-dt / decayTau);
+                    adcVal += Math.round(pulse);
+                }
+
+                // Clip to 14-bit unsigned (0 to 16,383)
+                adcVal = Math.max(0, Math.min(16383, adcVal));
+                view.setUint16(dataStart + (s * 2), adcVal, true);
+            }
+        }
+
+        rawBuffer = buffer;
+        dataView = view;
+        isLittleEndian = true;
+        isSignedSamples = false;
+        sampleUnsignedBtn.className = "px-2 py-0.5 rounded bg-cyan-600 text-white font-bold transition-all";
+        sampleSignedBtn.className = "px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all";
+
+        logDiag(`Generated ${totalBytes.toLocaleString()} bytes. CPS=0 fallback trigger active.`);
+        parseBinaryRunAsync();
+    }
+</script>
+</body>
+</html>

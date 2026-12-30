@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixie Link Decoder & Viewer</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+        // Initialize Theme
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
+    <style>
+        .drag-active {
+            border-color: #3b82f6 !important;
+            background-color: #eff6ff !important;
+        }
+
+        .dark .drag-active {
+            background-color: rgba(59, 130, 246, 0.1) !important;
+        }
+
+        /* Custom scrollbar for table */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+
+        .dark ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans min-h-screen flex flex-col transition-colors duration-200">
+<!-- Top Navigation / Header -->
+<header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10 shadow-sm transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-indigo-100 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 rounded-lg text-indigo-600 dark:text-indigo-400">
+                <i data-lucide="binary" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg leading-none text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    Pixie Link List-Mode Viewer
+                    <span class="text-xs font-mono font-normal bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 px-2 py-0.5 rounded-full">v1.0</span>
+                </h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Parse, decode &
+                    visualize list-mode binary files</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <!-- Theme Toggle Button -->
+            <button id="themeToggle"
+                    class="p-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                    title="Toggle Light/Dark Mode">
+                <svg id="themeIconDark" class="w-5 h-5 hidden dark:block" fill="none"
+                     stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 5.657l-.707-.707m12.728 0l-.707.707M6.343 18.343l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                </svg>
+                <svg id="themeIconLight" class="w-5 h-5 block dark:hidden" fill="none"
+                     stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                </svg>
+            </button>
+
+            <!-- Navigation Controls (Hidden until file loaded) -->
+            <div id="navControls" class="hidden flex items-center gap-4">
+                <button id="btnPrev" onclick="prevRecord()"
+                        class="p-2 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M15 19l-7-7 7-7"></path>
+                    </svg>
+                </button>
+                <div class="text-sm font-medium text-slate-600 dark:text-slate-400 min-w-[120px] text-center">
+                    Record <span id="currentRecordLabel"
+                                 class="text-slate-900 dark:text-white font-bold">0</span> of <span
+                        id="totalRecordsLabel">0</span>
+                </div>
+                <button id="btnNext" onclick="nextRecord()"
+                        class="p-2 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                              d="M9 5l7 7-7 7"></path>
+                    </svg>
+                </button>
+                <div class="h-6 w-px bg-slate-300 dark:bg-slate-700 mx-2"></div>
+                <button onclick="resetView()"
+                        class="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors">
+                    Load New File
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+<main class="flex-grow p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6">
+
+    <!-- Warning/Error Banner -->
+    <div id="alertBanner" class="hidden rounded-lg p-4 text-sm" role="alert">
+        <span id="alertMessage" class="font-medium"></span>
+    </div>
+    <!-- Initial Upload View -->
+    <div id="uploadSection" class="h-[60vh] flex flex-col items-center justify-center">
+        <div id="dropZone"
+             class="bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-3xl p-16 text-center transition-all duration-200 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm w-full max-w-2xl">
+            <svg class="mx-auto h-16 w-16 text-slate-400 dark:text-slate-600 mb-6" fill="none"
+                 viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                      d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <h3 class="text-xl font-semibold text-slate-800 dark:text-slate-200 mb-2">Upload
+                List-Mode File</h3>
+            <p class="text-slate-500 dark:text-slate-400 mb-8 max-w-md mx-auto">Drag and drop your
+                binary data file here, or click to browse. The file will be parsed to index all
+                contained records.</p>
+            <input type="file" id="fileInput" class="hidden" accept=".bin,.dat,.ldf,*">
+            <button onclick="document.getElementById('fileInput').click()"
+                    class="bg-blue-600 text-white px-8 py-3 rounded-xl font-medium hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500/20 transition-all shadow-sm">
+                Select File
+            </button>
+        </div>
+    </div>
+    <!-- Viewer Section (Hidden until file loaded) -->
+    <div id="viewerSection" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Left Column: Header Table -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col h-[calc(100vh-140px)] transition-colors duration-200">
+            <div class="p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 flex justify-between items-center shrink-0">
+                <h2 class="text-lg font-bold text-slate-800 dark:text-slate-200">Event Header (31
+                    Words)</h2>
+                <span id="byteOffsetLabel"
+                      class="text-xs font-mono text-slate-500 dark:text-slate-400">Offset: 0x0</span>
+            </div>
+            <div class="overflow-y-auto flex-grow">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs text-slate-500 dark:text-slate-400 uppercase bg-slate-50 dark:bg-slate-900 sticky top-0 shadow-sm z-10">
+                    <tr>
+                        <th scope="col" class="px-5 py-3 font-semibold w-16">Word</th>
+                        <th scope="col" class="px-5 py-3 font-semibold">Description</th>
+                        <th scope="col" class="px-5 py-3 font-semibold text-right w-24">Value</th>
+                        <th scope="col" class="px-5 py-3 font-semibold text-right w-24">Hex</th>
+                    </tr>
+                    </thead>
+                    <tbody id="headerTableBody"
+                           class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <!-- Right Column: Trace & Details -->
+        <div class="flex flex-col gap-6 h-[calc(100vh-140px)]">
+
+            <!-- Trace Graph -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5 flex flex-col flex-grow transition-colors duration-200">
+                <div class="flex items-center justify-between mb-4 shrink-0">
+                    <h2 class="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor"
+                             viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
+                        </svg>
+                        Trace Visualization
+                    </h2>
+                    <span id="traceStats"
+                          class="text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700">No Trace</span>
+                </div>
+                <div id="noTraceMessage"
+                     class="hidden flex-grow flex items-center justify-center border-2 border-dashed border-slate-100 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-950/50">
+                    <p class="text-slate-400 dark:text-slate-500 font-medium">No trace data
+                        available for this record.</p>
+                </div>
+                <div id="chartContainer" class="relative flex-grow w-full min-h-[250px]">
+                    <canvas id="traceChart"></canvas>
+                </div>
+            </div>
+            <!-- Record Quick Info Panel -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5 shrink-0 transition-colors duration-200">
+                <h3 class="text-sm font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider mb-4 border-b border-slate-100 dark:border-slate-800 pb-2">
+                    Record Summary</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Energy</p>
+                        <p id="summaryEnergy"
+                           class="font-mono text-lg text-slate-900 dark:text-white">-</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Channel
+                            Number</p>
+                        <p id="summaryChannel"
+                           class="font-mono text-lg text-slate-900 dark:text-white">-</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Trigger Time
+                            (48-bit)</p>
+                        <p id="summaryTime"
+                           class="font-mono text-sm text-slate-900 dark:text-white">-</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">Total Words</p>
+                        <p id="summaryLength"
+                           class="font-mono text-sm text-slate-900 dark:text-white">-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- Footer -->
+<footer class="w-full border-t border-slate-200 dark:border-slate-800 bg-transparent py-6 mt-4 transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-center">
+        <p class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+            &copy; 2026 <a href="https://xia.com" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:underline font-medium transition-colors">XIA LLC</a>. October 22, 2026.
+        </p>
+    </div>
+</footer>
+
+<script>
+    lucide.createIcons();
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const alertBanner = document.getElementById('alertBanner');
+    const alertMessage = document.getElementById('alertMessage');
+
+    // Sections
+    const uploadSection = document.getElementById('uploadSection');
+    const viewerSection = document.getElementById('viewerSection');
+    const navControls = document.getElementById('navControls');
+
+    // UI Elements
+    const headerTableBody = document.getElementById('headerTableBody');
+    const chartContainerWrapper = document.getElementById('chartContainer');
+    const noTraceMessage = document.getElementById('noTraceMessage');
+    const traceStats = document.getElementById('traceStats');
+    const byteOffsetLabel = document.getElementById('byteOffsetLabel');
+
+    // Nav Elements
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    const currentRecordLabel = document.getElementById('currentRecordLabel');
+    const totalRecordsLabel = document.getElementById('totalRecordsLabel');
+
+    // Summary Elements
+    const summaryEnergy = document.getElementById('summaryEnergy');
+    const summaryChannel = document.getElementById('summaryChannel');
+    const summaryTime = document.getElementById('summaryTime');
+    const summaryLength = document.getElementById('summaryLength');
+
+    // Theme Toggle Elements
+    const themeToggle = document.getElementById('themeToggle');
+
+    let traceChartInstance = null;
+    // Global State
+    let globalDataView = null;
+    let recordOffsets = []; // Array of byte offsets for the start of each record
+    let currentRecordIndex = 0;
+
+    // --- Theme Toggle Logic ---
+    themeToggle.addEventListener('click', () => {
+        const htmlClass = document.documentElement.classList;
+        if (htmlClass.contains('dark')) {
+            htmlClass.remove('dark');
+            localStorage.theme = 'light';
+        } else {
+            htmlClass.add('dark');
+            localStorage.theme = 'dark';
+        }
+        updateChartTheme();
+    });
+
+    function updateChartTheme() {
+        if (traceChartInstance) {
+            const isDark = document.documentElement.classList.contains('dark');
+            const gridColor = isDark ? '#334155' : '#f1f5f9';
+            const tickColor = isDark ? '#94a3b8' : '#64748b';
+
+            traceChartInstance.options.scales.x.grid.color = gridColor;
+            traceChartInstance.options.scales.y.grid.color = gridColor;
+            traceChartInstance.options.scales.x.ticks.color = tickColor;
+            traceChartInstance.options.scales.y.ticks.color = tickColor;
+            traceChartInstance.options.scales.y.title.color = tickColor;
+            traceChartInstance.update();
+        }
+    }
+
+    // --- Event Listeners ---
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drag-active');
+    });
+    ['dragleave', 'dragend'].forEach(type => {
+        dropZone.addEventListener(type, (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-active');
+        });
+    });
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-active');
+        if (e.dataTransfer.files.length) {
+            processFile(e.dataTransfer.files[0]);
+        }
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) {
+            processFile(e.target.files[0]);
+        }
+    });
+
+    // --- Navigation Functions ---
+    function nextRecord() {
+        if (currentRecordIndex < recordOffsets.length - 1) {
+            currentRecordIndex++;
+            renderRecord(currentRecordIndex);
+        }
+    }
+
+    function prevRecord() {
+        if (currentRecordIndex > 0) {
+            currentRecordIndex--;
+            renderRecord(currentRecordIndex);
+        }
+    }
+
+    function resetView() {
+        uploadSection.classList.remove('hidden');
+        viewerSection.classList.add('hidden');
+        navControls.classList.add('hidden');
+        hideAlert();
+        globalDataView = null;
+        recordOffsets = [];
+        currentRecordIndex = 0;
+        fileInput.value = ''; // Reset file input
+        if (traceChartInstance) {
+            traceChartInstance.destroy();
+            traceChartInstance = null;
+        }
+    }
+
+    function updateNavState() {
+        currentRecordLabel.textContent = currentRecordIndex + 1;
+        totalRecordsLabel.textContent = recordOffsets.length;
+        btnPrev.disabled = currentRecordIndex === 0;
+        btnNext.disabled = currentRecordIndex >= recordOffsets.length - 1;
+    }
+
+    // --- File Processing ---
+    function processFile(file) {
+        hideAlert();
+        const reader = new FileReader();
+
+        // Show loading state conceptually
+        dropZone.classList.add('opacity-50', 'pointer-events-none');
+
+        reader.onload = function (e) {
+            dropZone.classList.remove('opacity-50', 'pointer-events-none');
+            try {
+                indexRecords(e.target.result);
+            } catch (err) {
+                showAlert(`Error reading file: ${err.message}`, 'error');
+            }
+        };
+
+        reader.onerror = function () {
+            dropZone.classList.remove('opacity-50', 'pointer-events-none');
+            showAlert("Failed to read file.", 'error');
+        }
+
+        reader.readAsArrayBuffer(file);
+    }
+
+    function indexRecords(buffer) {
+        globalDataView = new DataView(buffer);
+        const byteLength = buffer.byteLength;
+        recordOffsets = [];
+        let offset = 0;
+        let corruptCount = 0;
+        // Fast pass to index all records
+        while (offset < byteLength) {
+            // Minimum size check (31 words * 2 bytes = 62 bytes)
+            if (offset + 62 > byteLength) {
+                console.warn(`Ignoring ${byteLength - offset} trailing bytes at end of file.`);
+                break;
+            }
+            // Word 0 should be 31, but we rely primarily on Word 5 (Trace Blocks) for calculation
+            const headerLen = globalDataView.getUint16(offset, true);
+            if (headerLen !== 31 && recordOffsets.length === 0) {
+                console.warn("First record header length is not 31. Attempting to parse anyway.");
+            }
+            const traceBlocks = globalDataView.getUint16(offset + 10, true); // Word 5 * 2 bytes
+            const totalWords = 31 + (traceBlocks * 32);
+            const recordBytes = totalWords * 2;
+            if (offset + recordBytes > byteLength) {
+                corruptCount++;
+                break; // Incomplete record at end
+            }
+            recordOffsets.push(offset);
+            offset += recordBytes;
+        }
+        if (recordOffsets.length === 0) {
+            throw new Error("No valid list-mode records found in this file.");
+        }
+        if (corruptCount > 0) {
+            showAlert(`Warning: Skipped incomplete record(s) at the end of the file. Loaded ${recordOffsets.length} valid records.`, 'warning');
+        }
+        // Switch UI
+        uploadSection.classList.add('hidden');
+        viewerSection.classList.remove('hidden');
+        navControls.classList.remove('hidden');
+
+        currentRecordIndex = 0;
+        renderRecord(currentRecordIndex);
+    }
+
+    // --- Render Single Record ---
+    function renderRecord(index) {
+        updateNavState();
+        const startOffset = recordOffsets[index];
+        byteOffsetLabel.textContent = `File Offset: 0x${startOffset.toString(16).toUpperCase()}`;
+        // Parse Header
+        const header = [];
+        for (let i = 0; i < 31; i++) {
+            header.push(globalDataView.getUint16(startOffset + (i * 2), true));
+        }
+        renderHeaderTable(header);
+        updateSummaryPanel(header);
+        // Parse Trace
+        const traceBlocks = header[5];
+        if (traceBlocks > 0) {
+            const traceWordsCount = traceBlocks * 32;
+            const traceData = [];
+            const traceStartOffset = startOffset + 62; // After 31 words
+
+            for (let i = 0; i < traceWordsCount; i++) {
+                traceData.push(globalDataView.getUint16(traceStartOffset + (i * 2), true));
+            }
+
+            renderChart(traceData, traceBlocks);
+        } else {
+            hideChart();
+        }
+    }
+
+    function updateSummaryPanel(header) {
+        summaryEnergy.textContent = header[11]; // Word 11 Energy
+        summaryChannel.textContent = header[12]; // Word 12 ChanNo
+
+        // 48-bit time from Words 7, 8, 9
+        const timeLo = header[7];
+        const timeMi = header[8];
+        const timeHi = header[9];
+
+        // Note: JS numbers are double precision floats, safe up to 2^53 - 1
+        // 48 bits max is 2^48 - 1, so perfectly safe for exact integer representation
+        const totalTime = timeLo + (timeMi * 65536) + (timeHi * 4294967296);
+        summaryTime.textContent = totalTime.toLocaleString() + ' ns';
+        const traceBlocks = header[5];
+        const totalWords = 31 + (traceBlocks * 32);
+        summaryLength.textContent = `${totalWords} words (${totalWords * 2} bytes)`;
+    }
+
+    // --- UI Rendering (Table & Chart) ---
+    function renderHeaderTable(header) {
+        const definedWords = {
+            0: "Header length", 1: "Module Type", 2: "Data format", 3: "Event pattern",
+            4: "Event information", 5: "Trace blocks", 6: "reserved", 7: "Trig TimeLO",
+            8: "Trig TimeMI", 9: "Trig TimeHI", 10: "Trig TimeX", 11: "Energy",
+            12: "ChanNo", 13: "PSA max (ampl)", 14: "reserved", 15: "PSA base",
+            16: "PSA Sum 0", 17: "PSA Sum 1", 18: "reserved", 19: "CFD_raw[0]",
+            20: "CFD_raw[1]", 21: "CFD_raw[2]", 22: "CFD_raw[3]", 23: "EXT_TS (LO)",
+            24: "EXT_TS (MI)", 25: "EXT_TS (HI)", 26: "reserved", 27: "reserved",
+            28: "TransferInfo", 29: "reserved", 30: "reserved"
+        };
+        let tableHTML = '';
+
+        header.forEach((val, idx) => {
+            const isReserved = definedWords[idx] === "reserved" || !definedWords[idx];
+            const name = isReserved ? `<span class="text-slate-400 dark:text-slate-500 italic">Reserved</span>` : definedWords[idx];
+            const hex = `0x${val.toString(16).toUpperCase().padStart(4, '0')}`;
+
+            let detailsHTML = '';
+
+            // Details for Word 4
+            if (idx === 4) {
+                const bit1 = (val & (1 << 1)) !== 0;
+                const bit2 = (val & (1 << 2)) !== 0;
+                const bit5 = (val & (1 << 5)) !== 0;
+                const bit6 = (val & (1 << 6)) !== 0;
+                detailsHTML = `
+                        <div class="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1">
+                            <div class="flex items-center gap-1.5"><div class="w-1.5 h-1.5 rounded-full ${bit1 ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-700'}"></div><span class="${bit1 ? 'text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-500'}">TTCL Approved</span></div>
+                            <div class="flex items-center gap-1.5"><div class="w-1.5 h-1.5 rounded-full ${bit2 ? 'bg-red-500' : 'bg-slate-300 dark:bg-slate-700'}"></div><span class="${bit2 ? 'text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-500'}">Piled-up</span></div>
+                            <div class="flex items-center gap-1.5"><div class="w-1.5 h-1.5 rounded-full ${bit5 ? 'bg-red-500' : 'bg-slate-300 dark:bg-slate-700'}"></div><span class="${bit5 ? 'text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-500'}">ADC Saturated</span></div>
+                            <div class="flex items-center gap-1.5"><div class="w-1.5 h-1.5 rounded-full ${bit6 ? 'bg-orange-500' : 'bg-slate-300 dark:bg-slate-700'}"></div><span class="${bit6 ? 'text-slate-800 dark:text-slate-200' : 'text-slate-500 dark:text-slate-500'}">VETO / Front Panel High</span></div>
+                        </div>
+                    `;
+            }
+            // Details for Word 28
+            else if (idx === 28) {
+                const segment = (val >> 8) & 0xFF;
+                const channel = val & 0xFF;
+
+                detailsHTML = `
+                        <div class="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex gap-4">
+                            <div>Segment: <span class="font-mono font-medium text-slate-800 dark:text-slate-200">${segment}</span></div>
+                            <div>Channel: <span class="font-mono font-medium text-slate-800 dark:text-slate-200">${channel}</span></div>
+                        </div>
+                    `;
+            }
+            tableHTML += `
+                    <tr class="${isReserved ? 'bg-slate-50/30 dark:bg-slate-950/30' : 'bg-white dark:bg-slate-900 hover:bg-blue-50/30 dark:hover:bg-blue-900/20 transition-colors'}">
+                        <td class="px-5 py-3 whitespace-nowrap text-slate-400 dark:text-slate-500 font-mono text-xs align-top">${idx}</td>
+                        <td class="px-5 py-3 align-top">
+                            <div class="${isReserved ? 'text-slate-500 dark:text-slate-500' : 'font-medium text-slate-800 dark:text-slate-200'}">${name}</div>
+                            ${detailsHTML}
+                        </td>
+                        <td class="px-5 py-3 whitespace-nowrap text-right text-slate-700 dark:text-slate-300 font-mono text-sm align-top">${val}</td>
+                        <td class="px-5 py-3 whitespace-nowrap text-right text-slate-400 dark:text-slate-500 font-mono text-xs align-top">${hex}</td>
+                    </tr>
+                `;
+        });
+        headerTableBody.innerHTML = tableHTML;
+    }
+
+    function renderChart(traceData, traceBlocks) {
+        chartContainerWrapper.classList.remove('hidden');
+        noTraceMessage.classList.add('hidden');
+        traceStats.textContent = `${traceBlocks} block(s) | ${traceData.length} samples`;
+        traceStats.className = "text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-3 py-1.5 rounded-full border border-blue-100 dark:border-blue-800/50";
+        const ctx = document.getElementById('traceChart').getContext('2d');
+
+        if (traceChartInstance) {
+            traceChartInstance.destroy();
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        const gridColor = isDark ? '#334155' : '#f1f5f9';
+        const tickColor = isDark ? '#94a3b8' : '#64748b';
+
+        const labels = Array.from({length: traceData.length}, (_, i) => i);
+        traceChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'ADC Value',
+                    data: traceData,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: true,
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: {display: false},
+                    tooltip: {
+                        callbacks: {
+                            title: (items) => `Sample Index: ${items[0].label}`,
+                            label: (item) => `ADC: ${item.raw}`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {display: false},
+                        grid: {color: gridColor, drawBorder: false},
+                        ticks: {color: tickColor, maxTicksLimit: 10}
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'ADC Value',
+                            color: tickColor,
+                            font: {size: 10}
+                        },
+                        grid: {color: gridColor, drawBorder: false},
+                        ticks: {color: tickColor},
+                        beginAtZero: false
+                    }
+                }
+            }
+        });
+    }
+
+    function hideChart() {
+        chartContainerWrapper.classList.add('hidden');
+        noTraceMessage.classList.remove('hidden');
+        traceStats.textContent = "No Trace Blocks";
+        traceStats.className = "text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700";
+    }
+
+    // --- Utilities ---
+    function showAlert(message, type = 'error') {
+        alertMessage.textContent = message;
+        alertBanner.className = `p-4 text-sm rounded-lg flex items-center gap-2 ${
+            type === 'error'
+                ? 'bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-400 border border-red-200 dark:border-red-800/50'
+                : 'bg-yellow-50 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-500 border border-yellow-200 dark:border-yellow-800/50'
+        }`;
+        alertBanner.classList.remove('hidden');
+    }
+
+    function hideAlert() {
+        alertBanner.classList.add('hidden');
+    }
+
+    // Setup Keyboard Navigation
+    document.addEventListener('keydown', (e) => {
+        if (viewerSection.classList.contains('hidden')) return;
+        if (e.key === 'ArrowRight') nextRecord();
+        if (e.key === 'ArrowLeft') prevRecord();
+    });
+</script>
+</body>
+</html>

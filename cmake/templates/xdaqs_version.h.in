@@ -1,0 +1,16 @@
+/*
+* @file: xdaqs_version.h
+* DO NOT MODIFY!!!
+* CMake automatically generated this file from commit: @GIT_HASH@
+*/
+
+#ifndef __XDAQS_VERSION_H__
+#define __XDAQS_VERSION_H__
+
+#define XDAQS_MAJOR_VERSION @PROJECT_VERSION_MAJOR@
+#define XDAQS_MINOR_VERSION @PROJECT_VERSION_MINOR@
+#define XDAQS_RELEASE_VERSION @PROJECT_VERSION_PATCH@
+#define XDAQS_RELEASE_BUILD @PROJECT_VERSION_BUILD@
+#define XDAQS_VERSION "@XDAQS_SEMVER@"
+
+#endif /* __XDAQS_VERSION_H__ */
